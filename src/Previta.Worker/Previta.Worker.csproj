@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <!-- Partilha os segredos de desenvolvimento com a API (ex.: chave do gateway de notificações). -->
+    <UserSecretsId>previta-api</UserSecretsId>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Previta.Application\Previta.Application.csproj" />
     <ProjectReference Include="..\Previta.Infrastructure\Previta.Infrastructure.csproj" />

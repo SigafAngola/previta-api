@@ -26,7 +26,7 @@ tests/
   Previta.IntegrationTests   API real contra PostgreSQL real
   Previta.SecurityTests      fuga de erros, headers, correlation ID, privacidade dos logs
 docs/
-  adr/            17 decisões de arquitectura
+  adr/            18 decisões de arquitectura
   architecture/   C4, camadas e fluxo de pedidos
   api/            catálogo de códigos de erro
   fases/          relatório de cada fase
@@ -70,6 +70,17 @@ curl -X POST http://localhost:8080/api/v1/platform/tenants \
 ```
 
 Os endpoints `/api/v1/platform/tenants` só existem com `Features:PlatformBootstrapEndpoints=true` (ligado em Development). Estão desligados por omissão porque ainda não há autenticação: chega na Fase 3.
+
+## Notificações
+
+As notificações saem pelo gateway Provision (ADR-018). Por omissão estão desligadas (`Notifications:Provider=None`). Para ligar em desenvolvimento, sem pôr a chave em ficheiros do repositório:
+
+```bash
+dotnet user-secrets set "Notifications:Provider" "Provision" --project src/Previta.Api
+dotnet user-secrets set "Notifications:Provision:ApiKey" "<chave>" --project src/Previta.Api
+```
+
+A API e o Worker partilham estes segredos. Com Docker Compose ou em servidor, use as variáveis `Notifications__Provider=Provision` e `Notifications__Provision__ApiKey` (no Compose: `NOTIFICATIONS_PROVIDER` e `NOTIFICATIONS_PROVISION_API_KEY` no `.env`). Nenhuma notificação pode levar conteúdo clínico.
 
 ## Testes
 

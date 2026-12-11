@@ -62,6 +62,9 @@ internal static class ObservabilitySetup
     public static IApplicationBuilder UsePrevitaRequestLogging(this IApplicationBuilder app) =>
         app.UseSerilogRequestLogging(options =>
         {
+            // Logger do contentor de DI, não o Log.Logger estático: com vários hosts no mesmo processo
+            // (testes em paralelo) o estático fica com o último host criado e os logs iam para o sítio errado.
+            options.Logger = app.ApplicationServices.GetRequiredService<Serilog.ILogger>();
             options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} respondeu {StatusCode} em {Elapsed:0.0} ms";
             options.GetLevel = (ctx, _, ex) => ex is not null || ctx.Response.StatusCode >= 500
                 ? Serilog.Events.LogEventLevel.Error

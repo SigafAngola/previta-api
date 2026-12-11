@@ -12,5 +12,8 @@
     <Deterministic>true</Deterministic>
     <Company>PREVITA</Company>
     <Product>PREVITA API</Product>
+    <!-- O repositório usa object-format SHA-256, que o SourceLink/Microsoft.Build.Tasks.Git ainda não lê. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 </Project>
