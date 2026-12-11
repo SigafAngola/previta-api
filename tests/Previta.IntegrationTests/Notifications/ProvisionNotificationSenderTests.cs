@@ -18,9 +18,9 @@ namespace Previta.IntegrationTests.Notifications;
 public sealed class ProvisionNotificationSenderTests
 {
     // Valor fictício: a chave real nunca entra no repositório.
-    private const string FakeApiKey = "chave-de-teste-nao-real";
-    private const string Recipient = "trabalhador@example.ao";
-    private static readonly DateTimeOffset Now = new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
+    internal const string FakeApiKey = "chave-de-teste-nao-real";
+    internal const string Recipient = "trabalhador@example.ao";
+    internal static readonly DateTimeOffset Now = new(2026, 12, 11, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public async Task Envio_imediato_usa_notifications_send_com_a_chave_no_header()
