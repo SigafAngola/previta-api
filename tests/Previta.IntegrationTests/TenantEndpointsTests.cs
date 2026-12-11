@@ -11,7 +11,7 @@ public sealed class TenantEndpointsTests(PostgresFixture postgres)
     public async Task Criar_e_obter_tenant()
     {
         await using var factory = await CreateFactoryAsync();
-        var client = factory.CreateClient();
+        var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
 
         var created = await client.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "Clínica Luanda", code = "clinica-luanda" }, TestContext.Current.CancellationToken);
 
@@ -35,7 +35,7 @@ public sealed class TenantEndpointsTests(PostgresFixture postgres)
     public async Task Codigo_duplicado_devolve_409_com_codigo_estavel()
     {
         await using var factory = await CreateFactoryAsync();
-        var client = factory.CreateClient();
+        var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
         await client.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "A", code = "clinica" }, TestContext.Current.CancellationToken);
 
         var response = await client.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "B", code = "CLINICA" }, TestContext.Current.CancellationToken);
@@ -51,7 +51,7 @@ public sealed class TenantEndpointsTests(PostgresFixture postgres)
     public async Task Pedido_invalido_devolve_400_com_erros_por_campo()
     {
         await using var factory = await CreateFactoryAsync();
-        var client = factory.CreateClient();
+        var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
 
         var response = await client.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "", code = "x" }, TestContext.Current.CancellationToken);
 
@@ -67,7 +67,7 @@ public sealed class TenantEndpointsTests(PostgresFixture postgres)
     public async Task Tenant_inexistente_devolve_404()
     {
         await using var factory = await CreateFactoryAsync();
-        var client = factory.CreateClient();
+        var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
 
         var response = await client.GetAsync($"/api/v1/platform/tenants/{Guid.CreateVersion7()}", TestContext.Current.CancellationToken);
 

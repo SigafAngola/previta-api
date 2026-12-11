@@ -1,6 +1,11 @@
 # Ambiente de desenvolvimento local: docker compose up --build
 # Ordem: postgres (healthy) -> migrator (termina com sucesso) -> api e worker.
+# Observabilidade: Prometheus (http://localhost:9090) e Grafana (http://localhost:3000).
+# Os valores por omissão abaixo são só para desenvolvimento; defina-os num .env (ver .env.example).
 name: previta
+
+x-app-db: &app-db
+  ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta_api;Password=${PREVITA_API_DB_PASSWORD:-previta_api_dev}
 
 services:
   postgres:
@@ -9,16 +14,19 @@ services:
       POSTGRES_DB: previta
       POSTGRES_USER: previta
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-previta_dev}
+      PREVITA_API_DB_PASSWORD: ${PREVITA_API_DB_PASSWORD:-previta_api_dev}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U previta -d previta"]
       interval: 3s
       timeout: 3s
       retries: 20
 
+  # Aplica as migrations com o dono do schema e cria o primeiro PLATFORM_SUPER_ADMIN, se ainda não existir.
   migrator:
     build:
       context: .
@@ -26,19 +34,24 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Development
       ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
+      Bootstrap__AdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-admin@previta.local}
+      Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:-Altere-esta-password-1}
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
+  # A API liga-se com previta_api (sem superutilizador), para que o RLS seja aplicado.
   api:
     build:
       context: .
       target: api
     environment:
+      <<: *app-db
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
-      Features__PlatformBootstrapEndpoints: "true"
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-signing-key-change-me-0123456789abcdef}
+      Features__SwaggerUi: "true"
+      Observability__PrometheusOtlpEndpoint: http://prometheus:9090/api/v1/otlp/v1/metrics
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -50,11 +63,43 @@ services:
       context: .
       target: worker
     environment:
+      <<: *app-db
       DOTNET_ENVIRONMENT: Development
-      ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
     depends_on:
       migrator:
         condition: service_completed_successfully
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/previta-api.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   pgdata:
+  promdata:
+  grafanadata:

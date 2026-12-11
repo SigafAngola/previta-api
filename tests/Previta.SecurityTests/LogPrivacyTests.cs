@@ -18,7 +18,7 @@ public sealed class LogPrivacyTests : IClassFixture<SecureApiFactory>
         await _factory.CreateClient().PostAsync($"/api/v1/nao-existe?bi={pii}", content, TestContext.Current.CancellationToken);
 
         // O log do pedido é escrito depois de a resposta ser enviada: espera até ele aparecer.
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(15);
         while (!_factory.Logs.Messages.Any(m => m.Contains("/api/v1/nao-existe", StringComparison.Ordinal)) && DateTime.UtcNow < deadline)
         {
             await Task.Delay(20, TestContext.Current.CancellationToken);

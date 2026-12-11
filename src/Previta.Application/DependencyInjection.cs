@@ -1,6 +1,9 @@
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using Previta.Application.Identity;
+using Previta.Application.Organization.Companies;
 using Previta.Application.Platform.Tenants;
+using Previta.Application.Security;
 
 namespace Previta.Application;
 
@@ -13,7 +16,13 @@ public static class DependencyInjection
     {
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly, includeInternalTypes: false);
 
+        services.AddScoped<RequestContext>();
+        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<RequestContext>());
+        services.AddScoped<AccessControl>();
+
         services.AddPlatformModule();
+        services.AddIdentityModule();
+        services.AddOrganizationModule();
 
         return services;
     }
@@ -22,6 +31,23 @@ public static class DependencyInjection
     {
         services.AddScoped<CreateTenantHandler>();
         services.AddScoped<GetTenantHandler>();
+        return services;
+    }
+
+    private static IServiceCollection AddIdentityModule(this IServiceCollection services)
+    {
+        services.AddScoped<LoginHandler>();
+        services.AddScoped<RefreshHandler>();
+        services.AddScoped<SessionHandlers>();
+        services.AddScoped<GetMeHandler>();
+        services.AddScoped<AddMemberHandler>();
+        services.AddScoped<ListMembersHandler>();
+        return services;
+    }
+
+    private static IServiceCollection AddOrganizationModule(this IServiceCollection services)
+    {
+        services.AddScoped<CompanyHandlers>();
         return services;
     }
 }

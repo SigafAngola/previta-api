@@ -7,8 +7,31 @@ Todas as respostas de erro são `application/problem+json` (RFC 9457) com `type`
 | `VALIDATION.FAILED` | 400 | Um ou mais campos são inválidos (ver `errors`) |
 | `REQUEST.MALFORMED` | 400 | Corpo do pedido ilegível ou tipo errado |
 | `REQUEST.INVALID` | 400 | Pedido inválido sem código específico |
-| `AUTH.UNAUTHENTICATED` | 401 | Sem autenticação válida (Fase 3) |
-| `AUTH.FORBIDDEN` | 403 | Autenticado mas sem permissão (Fase 3) |
+| `AUTH.UNAUTHENTICATED` | 401 | Sem autenticação válida |
+| `AUTH.INVALID_CREDENTIALS` | 401 | Email ou password errados, conta bloqueada ou inexistente (resposta única) |
+| `AUTH.INVALID_REFRESH_TOKEN` | 401 | Refresh token inválido, expirado, já usado ou de sessão revogada |
+| `AUTH.INVALID_TOKEN` | 401 | Access token sem `sub` ou `sid` válidos |
+| `AUTH.SESSION_REVOKED` | 401 | A sessão do access token foi terminada |
+| `AUTH.FORBIDDEN` | 403 | Autenticado mas sem permissão |
+| `TENANT.REQUIRED` | 403 | A operação exige tenant activo (use `X-Tenant-Id` com várias memberships) |
+| `TENANT.NOT_MEMBER` | 403 | `X-Tenant-Id` de um tenant onde o utilizador não tem membership activa |
+| `TENANT.INACTIVE` | 403 | O tenant está suspenso |
+| `REQUEST.RATE_LIMITED` | 429 | Demasiados pedidos de login ou refresh |
+| `PAGING.INVALID_PAGE` | 400 | `page` menor que 1 |
+| `PAGING.INVALID_PAGE_SIZE` | 400 | `pageSize` fora de 1 a 100 |
+| `PAGING.INVALID_SORT` | 400 | `sort` com campo fora da allow-list |
+| `PAGING.SEARCH_TOO_LONG` | 400 | `q` com mais de 100 caracteres |
+| `FILTER.INVALID` | 400 | Valor inválido num filtro (ex.: `status`) |
+| `IDENTITY.USER.EMAIL_INVALID` | 400 | Email inválido |
+| `IDENTITY.USER.DISPLAY_NAME_INVALID` | 400 | Nome inválido |
+| `IDENTITY.MEMBERSHIP.UNKNOWN_ROLE` | 400 | Papel inexistente ou de plataforma numa membership |
+| `IDENTITY.MEMBERSHIP.ROLES_REQUIRED` | 400 | Membership sem papéis |
+| `IDENTITY.MEMBERSHIP.EXISTS` | 409 | O utilizador já é membro do tenant |
+| `IDENTITY.SESSION.NOT_FOUND` | 404 | Sessão inexistente ou de outro utilizador |
+| `ORG.COMPANY.NAME_INVALID` | 400 | Nome da empresa inválido |
+| `ORG.COMPANY.TAX_NUMBER_INVALID` | 400 | NIF fora do formato aceite |
+| `ORG.COMPANY.TAX_NUMBER_TAKEN` | 409 | NIF já registado neste tenant |
+| `ORG.COMPANY.NOT_FOUND` | 404 | Empresa inexistente, de outro tenant ou fora do âmbito |
 | `RESOURCE.NOT_FOUND` | 404 | Rota inexistente |
 | `REQUEST.METHOD_NOT_ALLOWED` | 405 | Método não suportado na rota |
 | `REQUEST.UNSUPPORTED_MEDIA_TYPE` | 415 | Content-Type não suportado |

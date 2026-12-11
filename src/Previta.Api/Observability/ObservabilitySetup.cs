@@ -15,6 +15,7 @@ internal static class ObservabilitySetup
     public static WebApplicationBuilder AddPrevitaObservability(this WebApplicationBuilder builder)
     {
         // Serilog substitui os providers por omissão; writeToProviders mantém providers registados explicitamente.
+        // preserveStaticLogger: cada host tem o seu logger (não partilha o Log.Logger estático do processo).
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog(
             (services, logger) => logger
@@ -23,9 +24,13 @@ internal static class ObservabilitySetup
             .Enrich.FromLogContext()
             .Enrich.WithProperty("Application", "previta-api")
             .WriteTo.Console(new RenderedCompactJsonFormatter()),
+            preserveStaticLogger: true,
             writeToProviders: true);
 
         var otlpEndpoint = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
+
+        // Métricas para o Prometheus pelo receptor OTLP dele (ex.: http://prometheus:9090/api/v1/otlp/v1/metrics).
+        var prometheusOtlp = builder.Configuration["Observability:PrometheusOtlpEndpoint"];
 
         builder.Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService("previta-api"))
@@ -46,7 +51,16 @@ internal static class ObservabilitySetup
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentationIfAvailable();
-                if (!string.IsNullOrWhiteSpace(otlpEndpoint))
+                if (!string.IsNullOrWhiteSpace(prometheusOtlp))
+                {
+                    metrics.AddOtlpExporter((exporter, reader) =>
+                    {
+                        exporter.Endpoint = new Uri(prometheusOtlp);
+                        exporter.Protocol = OpenTelemetry.Exporter.OtlpExportProtocol.HttpProtobuf;
+                        reader.PeriodicExportingMetricReaderOptions.ExportIntervalMilliseconds = 15_000;
+                    });
+                }
+                else if (!string.IsNullOrWhiteSpace(otlpEndpoint))
                 {
                     metrics.AddOtlpExporter();
                 }
@@ -62,6 +76,8 @@ internal static class ObservabilitySetup
     public static IApplicationBuilder UsePrevitaRequestLogging(this IApplicationBuilder app) =>
         app.UseSerilogRequestLogging(options =>
         {
+            // Logger do próprio host (não o estático), para que cada instância escreva nos seus destinos.
+            options.Logger = app.ApplicationServices.GetService<Serilog.ILogger>();
             options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} respondeu {StatusCode} em {Elapsed:0.0} ms";
             options.GetLevel = (ctx, _, ex) => ex is not null || ctx.Response.StatusCode >= 500
                 ? Serilog.Events.LogEventLevel.Error

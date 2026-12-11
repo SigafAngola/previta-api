@@ -10,6 +10,9 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <InvariantGlobalization>true</InvariantGlobalization>
     <Deterministic>true</Deterministic>
+    <!-- O repositório usa SHA-256, que o leitor git do SourceLink ainda não suporta. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
     <Company>PREVITA</Company>
     <Product>PREVITA API</Product>
   </PropertyGroup>

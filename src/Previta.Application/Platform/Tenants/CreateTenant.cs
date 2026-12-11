@@ -1,5 +1,8 @@
 using FluentValidation;
+using Previta.Application.Auditing;
 using Previta.Application.Common;
+using Previta.Application.Security;
+using Previta.Domain.Identity;
 using Previta.Domain.Platform.Tenants;
 
 namespace Previta.Application.Platform.Tenants;
@@ -25,12 +28,22 @@ public sealed class CreateTenantValidator : AbstractValidator<CreateTenantComman
 /// </summary>
 public sealed class CreateTenantHandler(
     IValidator<CreateTenantCommand> validator,
+    ITenantContext context,
+    AccessControl access,
     ITenantRepository tenants,
+    IAuditWriter audit,
     IUnitOfWork unitOfWork)
 {
     public async Task<UseCaseResult<TenantDto>> HandleAsync(CreateTenantCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
+
+        var decision = access.CanOnPlatform(Permissions.PlatformTenantsManage);
+        if (!decision.Allowed)
+        {
+            await audit.WriteAsync(new AuditEntry("platform.tenant_create", AuditOutcomes.Denied, ActorUserId: context.UserId, Reason: decision.Reason), cancellationToken);
+            return AccessControl.ToError(decision, context);
+        }
 
         var validation = await validator.ValidateAsync(command, cancellationToken);
         if (!validation.IsValid)
@@ -59,6 +72,7 @@ public sealed class CreateTenantHandler(
             return TenantErrors.CodeTaken;
         }
 
+        await audit.WriteAsync(new AuditEntry("platform.tenant_create", AuditOutcomes.Success, tenant.Id, context.UserId, "tenant", tenant.Id), cancellationToken);
         return UseCaseResult<TenantDto>.Success(TenantDto.From(tenant));
     }
 }

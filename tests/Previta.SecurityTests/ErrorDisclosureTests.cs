@@ -40,11 +40,12 @@ public sealed class ErrorDisclosureTests : IClassFixture<SecureApiFactory>
     }
 
     [Fact]
-    public async Task Endpoints_de_arranque_estao_desligados_por_omissao()
+    public async Task Endpoints_de_plataforma_exigem_autenticacao()
     {
         var response = await _factory.CreateClient().PostAsJsonAsync("/api/v1/platform/tenants", new { name = "X", code = "xyz" }, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
     }
 
     [Fact]

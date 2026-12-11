@@ -1,19 +1,24 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Previta.Application.Security;
 using Previta.Infrastructure;
+using Previta.Infrastructure.Identity;
 using Previta.Infrastructure.Persistence;
 using Serilog;
 using Serilog.Formatting.Compact;
 
-// Job one-shot: aplica as migrations e termina (ADR-015). Código de saída diferente de 0 bloqueia o deploy.
-var builder = Host.CreateApplicationBuilder(args);
+// Job one-shot: aplica as migrations, cria o primeiro administrador se configurado, e termina (ADR-015). Código de saída diferente de 0 bloqueia o deploy.
+// Content root = pasta do executável, para encontrar os appsettings também com "dotnet run" a partir da raiz.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.WithProperty("Application", "previta-migrator")
     .WriteTo.Console(new RenderedCompactJsonFormatter()));
 
+// O migrator não tem utilizador nem tenant: o contexto fica vazio (filtros de tenant devolvem nada).
+builder.Services.AddScoped<ITenantContext, RequestContext>();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 using var host = builder.Build();
@@ -23,6 +28,10 @@ try
 {
     await using var scope = host.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().MigrateAsync(cts.Token);
+    await scope.ServiceProvider.GetRequiredService<PlatformAdminSeeder>().SeedAsync(
+        builder.Configuration["Bootstrap:AdminEmail"],
+        builder.Configuration["Bootstrap:AdminPassword"],
+        cts.Token);
     return 0;
 }
 #pragma warning disable CA1031 // O migrator tem de devolver código de saída em qualquer falha.
