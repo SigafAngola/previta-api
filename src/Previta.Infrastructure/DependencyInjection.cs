@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Previta.Application.Common;
 using Previta.Application.Platform.Tenants;
+using Previta.Infrastructure.Notifications;
 using Previta.Infrastructure.Persistence;
 using Previta.Infrastructure.Persistence.Interceptors;
 using Previta.Infrastructure.Persistence.Repositories;
@@ -14,7 +15,7 @@ public static class DependencyInjection
     public const string ConnectionStringName = "Previta";
 
     /// <summary>
-    /// Regista os adaptadores de infraestrutura (PostgreSQL/EF Core) para as portas de Application.
+    /// Regista os adaptadores de infraestrutura (PostgreSQL/EF Core, gateway de notificações) para as portas de Application.
     /// </summary>
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<ITenantRepository, TenantRepository>();
+        services.AddNotifications(configuration);
 
         return services;
     }

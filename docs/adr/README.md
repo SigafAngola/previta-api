@@ -21,3 +21,4 @@ Formato MADR resumido. Origem: documento *PREVITA — Descoberta e Arquitectura 
 | [ADR-015](0015-migrations-job-dedicado.md) | Migrations por job dedicado | Proposto |
 | [ADR-016](0016-convencoes-de-api.md) | Convenções de API e erros | Proposto |
 | [ADR-017](0017-facturacao-por-estados.md) | Facturação por estados, sem preços | Aceite (dono do produto, 11/12/2026) |
+| [ADR-018](0018-gateway-de-notificacoes.md) | Gateway de notificações externo atrás de uma porta | Proposto |

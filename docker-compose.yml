@@ -39,6 +39,8 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
       Features__PlatformBootstrapEndpoints: "true"
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -52,6 +54,8 @@ services:
     environment:
       DOTNET_ENVIRONMENT: Development
       ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     depends_on:
       migrator:
         condition: service_completed_successfully
