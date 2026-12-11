@@ -17,6 +17,13 @@ public static class Permissions
     public const string CompaniesRead = "org.companies.read";
     public const string CompaniesManage = "org.companies.manage";
 
+    // Suporte (tickets). Abrir e acompanhar os próprios tickets; gerir os do tenant; gerir os de todos os tenants
+    // (equipa PREVITA); ver tickets marcados na área clínica. Nenhuma destas dá acesso a dados clínicos.
+    public const string SupportTicketsCreate = "support.tickets.create";
+    public const string SupportTicketsManage = "support.tickets.manage";
+    public const string SupportTicketsManageAll = "support.tickets.manage_all";
+    public const string SupportTicketsClinicalArea = "support.tickets.clinical_area";
+
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         PlatformTenantsManage,
@@ -24,5 +31,9 @@ public static class Permissions
         MembersManage,
         CompaniesRead,
         CompaniesManage,
+        SupportTicketsCreate,
+        SupportTicketsManage,
+        SupportTicketsManageAll,
+        SupportTicketsClinicalArea,
     };
 }

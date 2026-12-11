@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Previta.Api.Http;
 
@@ -25,6 +26,22 @@ internal sealed partial class GlobalExceptionHandler(
                     Status = badRequest.StatusCode,
                     Title = "Pedido inválido.",
                     Extensions = { ["code"] = "REQUEST.MALFORMED" },
+                },
+            });
+        }
+
+        // Concorrência optimista: outra pessoa gravou o mesmo agregado entretanto.
+        if (exception is DbUpdateConcurrencyException)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status409Conflict;
+            return await problemDetails.TryWriteAsync(new ProblemDetailsContext
+            {
+                HttpContext = httpContext,
+                ProblemDetails = new ProblemDetails
+                {
+                    Status = StatusCodes.Status409Conflict,
+                    Title = "O recurso foi alterado por outra pessoa. Volte a carregá-lo e tente de novo.",
+                    Extensions = { ["code"] = "RESOURCE.CONCURRENCY_CONFLICT" },
                 },
             });
         }
