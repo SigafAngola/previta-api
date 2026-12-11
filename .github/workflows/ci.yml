@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: "1"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Previta.slnx
+
+      - name: Format (verificação)
+        run: dotnet format Previta.slnx --verify-no-changes --no-restore
+
+      - name: Build (avisos são erros)
+        run: dotnet build Previta.slnx -c Release --no-restore
+
+      - name: Testes unitários, arquitectura e segurança
+        run: |
+          dotnet test tests/Previta.UnitTests -c Release --no-build
+          dotnet test tests/Previta.ArchitectureTests -c Release --no-build
+          dotnet test tests/Previta.SecurityTests -c Release --no-build
+
+      - name: Testes de integração (PostgreSQL via Testcontainers)
+        run: dotnet test tests/Previta.IntegrationTests -c Release --no-build
+
+      - name: Dependências vulneráveis
+        run: dotnet list Previta.slnx package --vulnerable --include-transitive 2>&1 | tee vuln.txt && ! grep -q -E "Critical|High" vuln.txt
+
+      - name: Script SQL idempotente das migrations
+        run: |
+          dotnet tool restore
+          dotnet ef migrations script --idempotent --no-build --configuration Release \
+            --project src/Previta.Infrastructure --startup-project src/Previta.Infrastructure \
+            -o artifacts/migrations.sql
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: migrations-sql
+          path: artifacts/migrations.sql
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build das imagens
+        run: |
+          docker build --target api -t previta-api:ci .
+          docker build --target worker -t previta-worker:ci .
+          docker build --target migrator -t previta-migrator:ci .

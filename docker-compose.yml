@@ -1,0 +1,60 @@
+# Ambiente de desenvolvimento local: docker compose up --build
+# Ordem: postgres (healthy) -> migrator (termina com sucesso) -> api e worker.
+name: previta
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: previta
+      POSTGRES_USER: previta
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-previta_dev}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U previta -d previta"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrator:
+    build:
+      context: .
+      target: migrator
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
+      Features__PlatformBootstrapEndpoints: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: .
+      target: worker
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
