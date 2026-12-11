@@ -1,0 +1,93 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Previta.Application.Identity;
+using Previta.Application.Security;
+using Previta.Infrastructure;
+using Previta.Infrastructure.Identity;
+using Previta.Infrastructure.Persistence;
+
+namespace Previta.IntegrationTests;
+
+/// <summary>
+/// API real em memória ligada a uma base PostgreSQL vazia. As migrations e o seed do administrador correm com o
+/// utilizador de administração (como o job previta-migrator); a API usa o utilizador da aplicação.
+/// </summary>
+public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 1000) : WebApplicationFactory<Program>
+{
+    public const string AdminEmail = "admin@previta.test";
+    public const string AdminPassword = "Admin-Password-123!";
+    public const string MemberPassword = "Member-Password-123!";
+
+    public TestDatabase Database => database;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.UseSetting("ConnectionStrings:Previta", database.AppConnectionString);
+        builder.UseSetting("Auth:Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
+        builder.UseSetting("RateLimiting:AuthPermitPerMinute", authPermitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    public async Task MigrateAsync()
+    {
+        await using var db = CreateAdminDbContext();
+        await db.Database.MigrateAsync();
+        var seeder = new PlatformAdminSeeder(db, new Argon2PasswordHasher(), new AuthOptions(), NullLogger<PlatformAdminSeeder>.Instance);
+        await seeder.SeedAsync(AdminEmail, AdminPassword, CancellationToken.None);
+    }
+
+    public PrevitaDbContext CreateAdminDbContext()
+    {
+        var options = new DbContextOptionsBuilder<PrevitaDbContext>();
+        DependencyInjection.ConfigureDbContext(options, database.AdminConnectionString);
+        return new PrevitaDbContext(options.Options, new RequestContext());
+    }
+
+    public async Task<HttpClient> LoginAsync(string email, string password, Guid? tenantId = null)
+    {
+        var tokens = await LoginForTokensAsync(email, password);
+        return ClientWithToken(tokens.GetProperty("accessToken").GetString()!, tenantId);
+    }
+
+    public async Task<JsonElement> LoginForTokensAsync(string email, string password)
+    {
+        var response = await CreateClient().PostAsJsonAsync("/api/v1/auth/login", new { email, password });
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    public HttpClient ClientWithToken(string accessToken, Guid? tenantId = null)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        if (tenantId is { } t)
+        {
+            client.DefaultRequestHeaders.Add("X-Tenant-Id", t.ToString());
+        }
+
+        return client;
+    }
+
+    /// <summary>Cria um tenant com um TENANT_ADMIN e devolve o id do tenant.</summary>
+    public async Task<Guid> CreateTenantWithAdminAsync(HttpClient platformAdmin, string code, string adminEmail)
+    {
+        var tenant = await platformAdmin.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "Tenant " + code, code });
+        tenant.EnsureSuccessStatusCode();
+        var tenantId = (await tenant.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+
+        var member = await platformAdmin.PostAsJsonAsync($"/api/v1/platform/tenants/{tenantId}/members", new
+        {
+            email = adminEmail,
+            displayName = "Admin " + code,
+            initialPassword = MemberPassword,
+            roles = new[] { "TENANT_ADMIN" },
+        });
+        member.EnsureSuccessStatusCode();
+        return tenantId;
+    }
+}

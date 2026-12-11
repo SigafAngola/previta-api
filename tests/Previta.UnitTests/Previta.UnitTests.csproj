@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Previta.Domain\Previta.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Previta.Application\Previta.Application.csproj" />
+    <ProjectReference Include="..\..\src\Previta.Infrastructure\Previta.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

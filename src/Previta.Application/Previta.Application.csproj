@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Previta.Domain\Previta.Domain.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Validação de entrada dos casos de uso (ADR-013). -->
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Previta.UnitTests" />
+  </ItemGroup>
+</Project>

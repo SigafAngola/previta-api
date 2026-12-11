@@ -1,0 +1,28 @@
+namespace Previta.Domain.Identity;
+
+/// <summary>
+/// Códigos de permissão estáveis (RBAC). Os papéis agrupam permissões; o código verifica sempre a permissão,
+/// nunca o nome do papel. ABAC (tenant, âmbito de empresa, finalidade, estado) é verificado à parte.
+/// </summary>
+public static class Permissions
+{
+    // Plataforma (só equipa PREVITA, fora de qualquer tenant).
+    public const string PlatformTenantsManage = "platform.tenants.manage";
+
+    // Identidade dentro do tenant.
+    public const string MembersRead = "identity.members.read";
+    public const string MembersManage = "identity.members.manage";
+
+    // Organização.
+    public const string CompaniesRead = "org.companies.read";
+    public const string CompaniesManage = "org.companies.manage";
+
+    public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
+    {
+        PlatformTenantsManage,
+        MembersRead,
+        MembersManage,
+        CompaniesRead,
+        CompaniesManage,
+    };
+}

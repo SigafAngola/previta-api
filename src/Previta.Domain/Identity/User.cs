@@ -1,0 +1,115 @@
+using Previta.Domain.Common;
+
+namespace Previta.Domain.Identity;
+
+public enum UserStatus
+{
+    Active,
+    Disabled,
+}
+
+/// <summary>
+/// Pessoa que se autentica na plataforma. Pode ter memberships em vários tenants.
+/// O papel de plataforma (equipa PREVITA) é separado das memberships e nunca dá acesso clínico.
+/// </summary>
+public sealed class User : AggregateRoot
+{
+    public const int DisplayNameMaxLength = 200;
+
+    private User(Guid id, EmailAddress email, string displayName, string passwordHash)
+        : base(id)
+    {
+        Email = email;
+        DisplayName = displayName;
+        PasswordHash = passwordHash;
+        Status = UserStatus.Active;
+    }
+
+    private User()
+    {
+        Email = null!;
+        DisplayName = string.Empty;
+        PasswordHash = string.Empty;
+    }
+
+    public EmailAddress Email { get; private set; }
+
+    public string DisplayName { get; private set; }
+
+    public string PasswordHash { get; private set; }
+
+    public UserStatus Status { get; private set; }
+
+    public string? PlatformRole { get; private set; }
+
+    public int FailedLoginCount { get; private set; }
+
+    public DateTimeOffset? LockedUntil { get; private set; }
+
+    public DateTimeOffset? LastLoginAt { get; private set; }
+
+    public static Result<User> Create(Guid id, string? email, string? displayName, string passwordHash)
+    {
+        var emailResult = EmailAddress.Create(email);
+        if (emailResult.IsFailure)
+        {
+            return emailResult.Error;
+        }
+
+        var name = displayName?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > DisplayNameMaxLength)
+        {
+            return IdentityErrors.DisplayNameInvalid;
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        return new User(id, emailResult.Value, name, passwordHash);
+    }
+
+    public bool CanSignIn(DateTimeOffset now) =>
+        Status == UserStatus.Active && (LockedUntil is null || LockedUntil <= now);
+
+    /// <summary>
+    /// Regista uma tentativa falhada. Ao atingir o limite, bloqueia a conta durante o período indicado.
+    /// </summary>
+    public void RecordFailedLogin(DateTimeOffset now, int maxAttempts, TimeSpan lockoutDuration)
+    {
+        if (LockedUntil is not null && LockedUntil <= now)
+        {
+            FailedLoginCount = 0;
+            LockedUntil = null;
+        }
+
+        FailedLoginCount++;
+        if (FailedLoginCount >= maxAttempts)
+        {
+            LockedUntil = now.Add(lockoutDuration);
+        }
+    }
+
+    public void RecordSuccessfulLogin(DateTimeOffset now)
+    {
+        FailedLoginCount = 0;
+        LockedUntil = null;
+        LastLoginAt = now;
+    }
+
+    public void ChangePasswordHash(string passwordHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
+    }
+
+    public Result GrantPlatformRole(string role)
+    {
+        if (!Roles.Platform.ContainsKey(role))
+        {
+            return Result.Failure(IdentityErrors.UnknownRole);
+        }
+
+        PlatformRole = role;
+        return Result.Success();
+    }
+
+    public void Disable() => Status = UserStatus.Disabled;
+}
