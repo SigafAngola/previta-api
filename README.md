@@ -56,6 +56,7 @@ Ordem: `postgres` fica saudável, `migrator` aplica as migrations e cria o prime
 | Health | http://localhost:8080/health/live e /health/ready |
 | Prometheus | http://localhost:9090 |
 | Grafana (dashboard PREVITA API) | http://localhost:3000 |
+| Mailpit (emails de alerta em desenvolvimento) | http://localhost:8025 |
 
 Passwords, chave JWT e administrador inicial vêm de um ficheiro `.env` (ver `.env.example`). Os valores por omissão do Compose são só para desenvolvimento.
 
@@ -120,6 +121,20 @@ Nunca são aplicadas no arranque da API (ADR-015). Um teste falha se o modelo ti
 - Isolamento em quatro camadas: contexto autenticado, filtro global do EF Core, constraints por tenant e Row-Level Security no PostgreSQL. A aplicação liga-se com um utilizador sem privilégios de superutilizador.
 - Autorização nos casos de uso: permissão do papel (RBAC) mais tenant e âmbito de empresas (ABAC). Matriz em [`docs/security/authorization-matrix.md`](docs/security/authorization-matrix.md).
 - Auditoria append-only de logins, reutilização de tokens, sessões, membros, empresas e tenants.
+
+## Alertas
+
+O Grafana avalia cinco regras a cada minuto e envia email para `ALERT_EMAIL_TO`:
+
+| Alerta | Dispara quando | Gravidade |
+| --- | --- | --- |
+| API sem métricas (em baixo) | A API não envia métricas há 2 minutos | critical |
+| Muitos erros 5xx | Mais de 5% de 5xx em 5 minutos, com pelo menos 5 erros, durante 2 minutos | critical |
+| Muitas respostas 4xx | Mais de 25% de 4xx em 10 minutos, com pelo menos 50 pedidos, durante 10 minutos | warning |
+| Muitas falhas de login | Mais de 30 logins recusados (401 ou 429) em 5 minutos | warning |
+| API lenta | p95 acima de 1 segundo durante 10 minutos | warning |
+
+Em desenvolvimento os emails ficam no Mailpit. Em produção configure `SMTP_*` no `.env`. As regras estão em `deploy/grafana/provisioning/alerting/previta-api.yml`.
 
 ## Listagens
 

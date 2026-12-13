@@ -92,6 +92,8 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Endereço usado nos links dos emails de alerta.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/previta-api.json
       # Sem chamadas a grafana.com: não instala plugins em segundo plano nem envia estatísticas.
@@ -100,6 +102,15 @@ services:
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Alertas por email. Em desenvolvimento vão para o Mailpit (http://localhost:8025).
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alertas@previta.local}
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: ${SMTP_HOST:-mailpit:1025}
+      GF_SMTP_USER: ${SMTP_USER:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM:-alertas@previta.local}
+      GF_SMTP_FROM_NAME: PREVITA Alertas
+      GF_SMTP_STARTTLS_POLICY: ${SMTP_STARTTLS_POLICY:-NoStartTLS}
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -108,6 +119,13 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+      - mailpit
+
+  # Caixa de correio de desenvolvimento: recebe os emails de alerta sem os enviar para fora.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   pgdata:

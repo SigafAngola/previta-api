@@ -1,0 +1,168 @@
+# Alertas da API PREVITA (ADR-020). Avaliados pelo Grafana a cada minuto sobre as métricas no Prometheus.
+# Destinatários e SMTP vêm do .env (ALERT_EMAIL_TO, SMTP_*). Em desenvolvimento os emails ficam no Mailpit.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: previta-email
+    receivers:
+      - uid: previta-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL_TO}
+          singleEmail: true
+        disableResolveMessage: false
+
+policies:
+  - orgId: 1
+    receiver: previta-email
+    group_by: ["grafana_folder", "alertname"]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h
+
+groups:
+  - orgId: 1
+    name: previta-api
+    folder: PREVITA
+    interval: 1m
+    rules:
+      - uid: previta-api-down
+        title: API sem métricas (em baixo)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 300, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: absent_over_time(dotnet_process_memory_working_set_bytes{job="previta-api"}[2m])
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: A API PREVITA deixou de enviar métricas há mais de 2 minutos.
+          description: O processo pode estar parado, sem rede ou sem acesso ao Prometheus. Verifique o contentor da API.
+
+      - uid: previta-api-5xx
+        title: Muitos erros 5xx na API
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # Percentagem de 5xx nos últimos 5 minutos, só quando houve pelo menos 5 erros.
+              expr: >-
+                (sum(rate(http_server_request_duration_seconds_count{job="previta-api",http_response_status_code=~"5.."}[5m]))
+                / clamp_min(sum(rate(http_server_request_duration_seconds_count{job="previta-api"}[5m])), 1e-9))
+                and on() (sum(increase(http_server_request_duration_seconds_count{job="previta-api",http_response_status_code=~"5.."}[5m])) >= 5)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.05] } }]
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: critical }
+        annotations:
+          summary: 'Mais de 5% dos pedidos à API estão a falhar com erro 5xx (actual: {{ humanizePercentage $values.A.Value }}).'
+          description: Veja o painel "Respostas por código HTTP" e os logs da API pelo correlation id.
+
+      - uid: previta-api-4xx
+        title: Muitas respostas 4xx na API
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              # 401 e 404 fazem parte do uso normal; o alerta só dispara quando passam de 25% com pelo menos 50 pedidos.
+              expr: >-
+                (sum(rate(http_server_request_duration_seconds_count{job="previta-api",http_response_status_code=~"4.."}[10m]))
+                / clamp_min(sum(rate(http_server_request_duration_seconds_count{job="previta-api"}[10m])), 1e-9))
+                and on() (sum(increase(http_server_request_duration_seconds_count{job="previta-api"}[10m])) >= 50)
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0.25] } }]
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: 'Mais de 25% das respostas da API são 4xx (actual: {{ humanizePercentage $values.A.Value }}).'
+          description: Pode ser um cliente com erro (por exemplo o frontend depois de uma actualização) ou uso indevido da API.
+
+      - uid: previta-api-login-abuse
+        title: Muitas falhas de login
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                sum(increase(http_server_request_duration_seconds_count{job="previta-api",http_route="/api/v1/auth/login",http_response_status_code=~"401|429"}[5m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [30] } }]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: 'Mais de 30 logins recusados em 5 minutos ({{ humanize $values.A.Value }}).'
+          description: Possível tentativa de adivinhar passwords. Veja a auditoria (acção auth.login com resultado failure) e os IPs nos logs.
+
+      - uid: previta-api-latency
+        title: API lenta (p95 acima de 1 segundo)
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: >-
+                histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job="previta-api"}[5m])))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [1] } }]
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: 'Os pedidos mais lentos (p95) demoram {{ humanizeDuration $values.A.Value }}.'
+          description: Veja o painel "Latência p95 por rota" para encontrar a rota lenta.
