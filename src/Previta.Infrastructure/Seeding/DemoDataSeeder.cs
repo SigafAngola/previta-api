@@ -6,6 +6,7 @@ using Previta.Application.Security;
 using Previta.Domain.Common;
 using Previta.Domain.Identity;
 using Previta.Domain.Organization.Companies;
+using Previta.Domain.Platform.Billing;
 using Previta.Domain.Platform.Tenants;
 using Previta.Domain.Support.Tickets;
 using Previta.Infrastructure.Persistence;
@@ -69,6 +70,13 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
             }
 
             users["suporte"].GrantPlatformRole(Roles.PlatformSupport);
+
+            // Tabela de preços de demonstração (adesão 200 000 Kz + 1 500 Kz por colaborador), só se ainda não houver.
+            if (!await db.BillingPrices.AnyAsync(cancellationToken))
+            {
+                db.BillingPrices.Add(Valid(BillingPrice.Create(Guid.CreateVersion7(), 200_000m, 1_500m, clock.GetUtcNow().AddDays(-1), "Tabela de demonstração")));
+            }
+
             await db.SaveChangesAsync(cancellationToken);
         }
 
@@ -82,11 +90,13 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
         await using var scope = CreateTenantScope(tenantId, users["admin"].Id);
         var db = scope.ServiceProvider.GetRequiredService<PrevitaDbContext>();
 
+        var price = await CurrentPriceAsync(db, cancellationToken);
         var kwanza = Company(tenantId, "Construções Kwanza, Lda", "5417000101");
         var petro = Company(tenantId, "Petro Serviços do Lobito, SA", "5417000202");
         var agro = Company(tenantId, "Agro Huambo, Lda", "5417000303");
         var logistica = Company(tenantId, "Logística Benguela, Lda", "5417000404");
         db.Companies.AddRange(kwanza, petro, agro, logistica);
+        AddSubscriptions(db, price, (kwanza, 120), (petro, 450), (agro, 60), (logistica, 35));
 
         db.Memberships.AddRange(
             Member(tenantId, users["admin"], [Roles.TenantAdmin]),
@@ -117,9 +127,11 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
         await using var scope = CreateTenantScope(tenantId, users["admin-b"].Id);
         var db = scope.ServiceProvider.GetRequiredService<PrevitaDbContext>();
 
-        db.Companies.AddRange(
-            Company(tenantId, "Pescas do Namibe, Lda", "5417000505"),
-            Company(tenantId, "Diamantes Lunda Serviços, SA", "5417000606"));
+        var price = await CurrentPriceAsync(db, cancellationToken);
+        var pescas = Company(tenantId, "Pescas do Namibe, Lda", "5417000505");
+        var diamantes = Company(tenantId, "Diamantes Lunda Serviços, SA", "5417000606");
+        db.Companies.AddRange(pescas, diamantes);
+        AddSubscriptions(db, price, (pescas, 80), (diamantes, 300));
 
         db.Memberships.AddRange(
             Member(tenantId, users["admin-b"], [Roles.TenantAdmin]),
@@ -143,8 +155,32 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
         return scope;
     }
 
-    private static Company Company(Guid tenantId, string name, string taxNumber) =>
-        Valid(Previta.Domain.Organization.Companies.Company.Create(Guid.CreateVersion7(), tenantId, name, taxNumber));
+    private Task<BillingPrice?> CurrentPriceAsync(PrevitaDbContext db, CancellationToken cancellationToken) =>
+        db.BillingPrices.Where(p => p.EffectiveFrom <= clock.GetUtcNow()).OrderByDescending(p => p.EffectiveFrom).FirstOrDefaultAsync(cancellationToken);
+
+    /// <summary>Adesão anual de cada empresa com o limite de colaboradores indicado (sem tabela de preços, não cria).</summary>
+    private void AddSubscriptions(PrevitaDbContext db, BillingPrice? price, params (Company Company, int EmployeeLimit)[] companies)
+    {
+        if (price is null)
+        {
+            return;
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        foreach (var (company, limit) in companies)
+        {
+            db.Subscriptions.Add(Valid(Subscription.Start(Guid.CreateVersion7(), company.TenantId, company.Id, price, limit, today)));
+        }
+    }
+
+    private static Company Company(Guid tenantId, string name, string taxNumber)
+    {
+        var domain = taxNumber[^4..];
+        return Valid(Previta.Domain.Organization.Companies.Company.Register(
+            Guid.CreateVersion7(),
+            tenantId,
+            new CompanyRegistration(name, taxNumber, $"rh{domain}@{EmailDomain}", "+244 923 000 " + domain[1..], "Luanda, Angola", "Responsável de RH")));
+    }
 
     private static Membership Member(Guid tenantId, User user, string[] roles, Guid[]? scope = null) =>
         Valid(Membership.Create(Guid.CreateVersion7(), tenantId, user.Id, roles, scope ?? []));

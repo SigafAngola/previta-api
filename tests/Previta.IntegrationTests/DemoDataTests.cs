@@ -26,6 +26,8 @@ public sealed class DemoDataTests(PostgresFixture postgres)
         var admin = await factory.LoginAsync($"admin@{DemoDataSeeder.EmailDomain}", Password);
         Assert.Equal(4, await TotalAsync(admin, "/api/v1/companies"));
         Assert.Equal(3, await TotalAsync(admin, "/api/v1/support/tickets"));
+        var companies = await admin.GetFromJsonAsync<JsonElement>("/api/v1/companies?sort=name", Ct);
+        Assert.All(companies.GetProperty("items").EnumerateArray(), c => Assert.True(c.GetProperty("employeeLimit").GetInt32() > 0));
 
         var rh = await factory.LoginAsync($"rh@{DemoDataSeeder.EmailDomain}", Password);
         Assert.Equal(1, await TotalAsync(rh, "/api/v1/companies"));
