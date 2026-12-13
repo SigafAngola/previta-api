@@ -25,8 +25,11 @@ public static class BillingErrors
     public static readonly Error EmployeeLimitInvalid =
         Error.Validation("PLATFORM.BILLING.EMPLOYEE_LIMIT_INVALID", "O limite de colaboradores deve estar entre 1 e 1 000 000.");
 
-    public static readonly Error EmployeeLimitNotIncreased =
-        Error.Unprocessable("PLATFORM.BILLING.EMPLOYEE_LIMIT_NOT_INCREASED", "O novo limite tem de ser maior do que o limite actual.");
+    public static readonly Error ExtensionPeriodsInvalid =
+        Error.Validation("PLATFORM.BILLING.EXTENSION_PERIODS_INVALID", "Indique 1 a 12 meses (mensal) ou 1 a 52 semanas (semanal).");
+
+    public static readonly Error ExtensionBeyondPeriod =
+        Error.Unprocessable("PLATFORM.BILLING.EXTENSION_BEYOND_PERIOD", "O acréscimo passa do fim da adesão anual. Escolha menos tempo ou o pacote anual.");
 
     public static readonly Error EmployeeLimitReached =
         Error.Unprocessable("PLATFORM.BILLING.EMPLOYEE_LIMIT_REACHED", "A empresa atingiu o limite de colaboradores contratado. Peça ao administrador PREVITA para o aumentar.");

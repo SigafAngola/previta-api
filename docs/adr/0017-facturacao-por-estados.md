@@ -21,15 +21,24 @@ A facturação fiscal continua fora da plataforma.
 2. **Adesão anual por empresa** (`platform.subscriptions`), emitida no registo da empresa com uma cópia dos preços em
    vigor: período de 12 meses (início + 1 ano − 1 dia) e duas cobranças, `Adhesion` (1 × adesão) e `Employees`
    (limite contratado × valor por colaborador). Total = adesão + colaboradores × valor.
-3. **Limite de colaboradores** definido no registo da empresa (número contratado). Só a equipa PREVITA o aumenta
-   (`platform.billing.manage`); nunca diminui. Cada aumento gera uma cobrança `AdditionalEmployees`
-   (colaboradores acrescentados × valor por colaborador da adesão), auditada com o motivo. O módulo de colaboradores
-   (Fase 4) recusa registos acima do limite com 422 `PLATFORM.BILLING.EMPLOYEE_LIMIT_REACHED`.
-4. **Mantém-se da versão anterior:** cobranças com estado (Por pagar, Paga, Expirada, Anulada); a factura fiscal é
+3. **Valor por colaborador por empresa** (dono do produto, 13/12/2026: "o valor não é igual para todas as
+   empresas"): a adesão copia o valor da tabela e a equipa PREVITA pode definir o valor negociado com cada empresa
+   (`PUT /platform/companies/{id}/price-per-employee`, auditado). A cobrança dos colaboradores contratados ainda
+   por pagar é recalculada; cobranças pagas e acréscimos já emitidos não mudam.
+4. **Limite de colaboradores** definido no registo da empresa (número contratado). Só a equipa PREVITA acrescenta
+   colaboradores (`platform.billing.manage`), escolhendo o tempo (dono do produto, 13/12/2026):
+   - **Anual**: entram no pacote anual até ao fim do período; cobra os meses que faltam (mês começado conta inteiro)
+     × valor anual / 12;
+   - **Mensal**: N meses (1 a 12) × valor anual / 12;
+   - **Semanal**: N semanas (1 a 52) × valor anual / 52.
+   Cada acréscimo é uma cobrança `AdditionalEmployees` com data de fim; o limite em vigor é o contratado mais os
+   acréscimos válidos nesse dia. Um acréscimo não passa do fim da adesão. O módulo de colaboradores (Fase 4) recusa
+   registos acima do limite em vigor com 422 `PLATFORM.BILLING.EMPLOYEE_LIMIT_REACHED`.
+5. **Mantém-se da versão anterior:** cobranças com estado (Por pagar, Paga, Expirada, Anulada); a factura fiscal é
    emitida fora da plataforma e anexá-la é obrigatório para registar um pagamento (sem anexo: 422
    `PLATFORM.PAYMENT.INVOICE_REQUIRED`); boletim de cobrança em PDF. O registo de pagamentos, o anexo da factura, o
    boletim em PDF e a renovação/expiração por job diário chegam com o módulo de documentos (object storage, ADR-010).
-5. Sem registo de empresa enquanto não houver tabela de preços: 422 `PLATFORM.BILLING.PRICING_NOT_CONFIGURED`.
+6. Sem registo de empresa enquanto não houver tabela de preços: 422 `PLATFORM.BILLING.PRICING_NOT_CONFIGURED`.
 
 ## Alternativas rejeitadas
 
@@ -44,5 +53,6 @@ A facturação fiscal continua fora da plataforma.
   o acesso é decidido nos casos de uso. O logotipo da empresa fica em `org.company_logos` com RLS por tenant.
 - Estados mudam por acção registada ou por data, sempre auditados. Suspensão nunca apaga dados nem bloqueia
   continuidade clínica.
-- Em aberto (dono do produto): pro-rata nos aumentos a meio do ano (hoje cobra o valor anual inteiro por colaborador
-  acrescentado); preço negociado por empresa; se o boletim mostra valores ao administrador do tenant.
+- Valores arredondados a 2 casas por colaborador e período (ex.: 1 500 Kz × 3/52 = 86,54 Kz).
+- Em aberto (dono do produto): se o boletim mostra valores ao administrador do tenant; o que acontece aos colaboradores
+  registados acima do limite quando um acréscimo mensal ou semanal termina (Fase 4).

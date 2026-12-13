@@ -36,8 +36,15 @@ internal static class BillingEndpoints
             .Produces<SubscriptionDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        group.MapPost("/companies/{companyId:guid}/employee-limit", IncreaseEmployeeLimitAsync)
-            .WithSummary("Aumenta o limite de colaboradores de uma empresa (só aumenta). Emite a cobrança dos colaboradores acrescentados e fica auditado com o motivo.")
+        group.MapPost("/companies/{companyId:guid}/additional-employees", AddEmployeesAsync)
+            .WithSummary("Acrescenta colaboradores a uma empresa. period: Annual (entra no pacote anual até ao fim do período; cobra os meses que faltam), Monthly (periods meses, 1/12 do valor anual cada) ou Weekly (periods semanas, 1/52 cada). Emite a cobrança desse tempo e fica auditado com o motivo.")
+            .Produces<SubscriptionDto>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapPut("/companies/{companyId:guid}/price-per-employee", SetCompanyPriceAsync)
+            .WithSummary("Define o valor anual por colaborador negociado com esta empresa. Recalcula a cobrança dos colaboradores contratados se ainda não estiver paga; acréscimos futuros usam o novo valor.")
             .Produces<SubscriptionDto>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
@@ -69,10 +76,15 @@ internal static class BillingEndpoints
     private static async Task<IResult> GetSubscriptionAsync(Guid companyId, BillingHandlers handler, CancellationToken ct) =>
         (await handler.GetSubscriptionAsync(companyId, ct)).ToHttp(Results.Ok);
 
-    private static async Task<IResult> IncreaseEmployeeLimitAsync(Guid companyId, IncreaseEmployeeLimitRequest request, BillingHandlers handler, CancellationToken ct) =>
-        (await handler.IncreaseEmployeeLimitAsync(companyId, new IncreaseEmployeeLimitCommand(request.NewLimit, request.Reason), ct)).ToHttp(Results.Ok);
+    private static async Task<IResult> AddEmployeesAsync(Guid companyId, AddEmployeesRequest request, BillingHandlers handler, CancellationToken ct) =>
+        (await handler.AddEmployeesAsync(companyId, new AddEmployeesCommand(request.Quantity, request.Period, request.Periods, request.Reason), ct)).ToHttp(Results.Ok);
+
+    private static async Task<IResult> SetCompanyPriceAsync(Guid companyId, SetCompanyPriceRequest request, BillingHandlers handler, CancellationToken ct) =>
+        (await handler.SetCompanyPriceAsync(companyId, new SetCompanyPriceCommand(request.PricePerEmployee, request.Reason), ct)).ToHttp(Results.Ok);
 }
 
 internal sealed record SetBillingPriceRequest(decimal? AnnualAdhesionFee, decimal? PricePerEmployee, DateTimeOffset? EffectiveFrom, string? Notes);
 
-internal sealed record IncreaseEmployeeLimitRequest(int? NewLimit, string? Reason);
+internal sealed record AddEmployeesRequest(int? Quantity, string? Period, int? Periods, string? Reason);
+
+internal sealed record SetCompanyPriceRequest(decimal? PricePerEmployee, string? Reason);

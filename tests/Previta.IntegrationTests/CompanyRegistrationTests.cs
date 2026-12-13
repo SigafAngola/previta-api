@@ -111,41 +111,73 @@ public sealed class CompanyRegistrationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task So_o_admin_da_plataforma_aumenta_o_limite_e_o_acrescimo_e_cobrado()
+    public async Task So_o_admin_da_plataforma_acrescenta_colaboradores_e_o_tempo_escolhido_e_cobrado()
     {
         var env = await TwoTenants.CreateAsync(postgres);
         await using var factoryScope = env.Factory;
         var id = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5417000006", employeeLimit: 10);
+        var url = $"/api/v1/platform/companies/{id}/additional-employees";
 
-        var byTenantAdmin = await env.AdminA.PostAsJsonAsync($"/api/v1/platform/companies/{id}/employee-limit", new { newLimit = 100, reason = "quero mais" }, Ct);
+        var byTenantAdmin = await env.AdminA.PostAsJsonAsync(url, new { quantity = 5, period = "Monthly", periods = 1, reason = "quero mais" }, Ct);
         Assert.Equal(HttpStatusCode.Forbidden, byTenantAdmin.StatusCode);
 
-        var lower = await env.PlatformAdmin.PostAsJsonAsync($"/api/v1/platform/companies/{id}/employee-limit", new { newLimit = 5, reason = "erro" }, Ct);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, lower.StatusCode);
-        Assert.Equal("PLATFORM.BILLING.EMPLOYEE_LIMIT_NOT_INCREASED", await AuthTests.CodeAsync(lower));
+        var badPeriod = await env.PlatformAdmin.PostAsJsonAsync(url, new { quantity = 5, period = "Daily", reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, badPeriod.StatusCode);
 
-        var noReason = await env.PlatformAdmin.PostAsJsonAsync($"/api/v1/platform/companies/{id}/employee-limit", new { newLimit = 30 }, Ct);
+        var noReason = await env.PlatformAdmin.PostAsJsonAsync(url, new { quantity = 5, period = "Monthly" }, Ct);
         Assert.Equal(HttpStatusCode.BadRequest, noReason.StatusCode);
 
-        var increased = await env.PlatformAdmin.PostAsJsonAsync($"/api/v1/platform/companies/{id}/employee-limit", new { newLimit = 30, reason = "Contrato aditado em Dezembro" }, Ct);
-        Assert.Equal(HttpStatusCode.OK, increased.StatusCode);
-        var subscription = await increased.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal(30, subscription.GetProperty("employeeLimit").GetInt32());
-        var extra = subscription.GetProperty("charges").EnumerateArray().Last();
-        Assert.Equal("AdditionalEmployees", extra.GetProperty("kind").GetString());
-        Assert.Equal(20, extra.GetProperty("quantity").GetInt32());
-        Assert.Equal(20 * 1_500m, extra.GetProperty("amount").GetDecimal());
-        Assert.Equal(200_000m + (30 * 1_500m), subscription.GetProperty("totalAmount").GetDecimal());
+        var monthly = await env.PlatformAdmin.PostAsJsonAsync(url, new { quantity = 6, period = "Monthly", periods = 2, reason = "Obra temporária" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, monthly.StatusCode);
+        var weekly = await env.PlatformAdmin.PostAsJsonAsync(url, new { quantity = 4, period = "weekly", periods = 3, reason = "Campanha de vacinação" }, Ct);
+        var annual = await env.PlatformAdmin.PostAsJsonAsync(url, new { quantity = 20, period = "Annual", reason = "Contrato aditado" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, annual.StatusCode);
+
+        var subscription = await annual.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(10, subscription.GetProperty("baseEmployeeLimit").GetInt32());
+        Assert.Equal(40, subscription.GetProperty("employeeLimit").GetInt32());
+        var extras = subscription.GetProperty("charges").EnumerateArray().Where(c => c.GetProperty("kind").GetString() == "AdditionalEmployees").ToList();
+        Assert.Equal(3, extras.Count);
+        var m = extras.Single(c => c.GetProperty("period").GetString() == "Monthly");
+        Assert.Equal(6 * 250m, m.GetProperty("amount").GetDecimal());
+        Assert.Equal(2, m.GetProperty("periods").GetInt32());
+        var w = extras.Single(c => c.GetProperty("period").GetString() == "Weekly");
+        Assert.Equal(4 * 86.54m, w.GetProperty("amount").GetDecimal());
+        var a = extras.Single(c => c.GetProperty("period").GetString() == "Annual");
+        Assert.Equal(20 * 1_500m, a.GetProperty("amount").GetDecimal());
+        Assert.Equal(subscription.GetProperty("periodEnd").GetString(), a.GetProperty("validUntil").GetString());
+        Assert.Equal(HttpStatusCode.OK, weekly.StatusCode);
 
         var company = await env.AdminA.GetFromJsonAsync<JsonElement>($"/api/v1/companies/{id}", Ct);
-        Assert.Equal(30, company.GetProperty("employeeLimit").GetInt32());
+        Assert.Equal(40, company.GetProperty("employeeLimit").GetInt32());
         var list = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/companies", Ct);
-        Assert.Equal(30, list.GetProperty("items")[0].GetProperty("employeeLimit").GetInt32());
+        Assert.Equal(40, list.GetProperty("items")[0].GetProperty("employeeLimit").GetInt32());
 
         await using var connection = new NpgsqlConnection(env.Factory.Database.AdminConnectionString);
         await connection.OpenAsync(Ct);
-        await using var command = new NpgsqlCommand("SELECT count(*) FROM audit.events WHERE action = 'platform.employee_limit_increase' AND outcome = 'success'", connection);
-        Assert.Equal(1L, await command.ExecuteScalarAsync(Ct));
+        await using var command = new NpgsqlCommand("SELECT count(*) FROM audit.events WHERE action = 'platform.employees_add' AND outcome = 'success'", connection);
+        Assert.Equal(3L, await command.ExecuteScalarAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Cada_empresa_pode_ter_o_seu_valor_por_colaborador()
+    {
+        var env = await TwoTenants.CreateAsync(postgres);
+        await using var factoryScope = env.Factory;
+        var cara = await TwoTenants.CreateCompanyAsync(env.AdminA, "Cara", "5417000010", employeeLimit: 10);
+        var barata = await TwoTenants.CreateCompanyAsync(env.AdminA, "Barata", "5417000011", employeeLimit: 10);
+
+        var byTenantAdmin = await env.AdminA.PutAsJsonAsync($"/api/v1/platform/companies/{cara}/price-per-employee", new { pricePerEmployee = 1m, reason = "x" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, byTenantAdmin.StatusCode);
+
+        var set = await env.PlatformAdmin.PutAsJsonAsync($"/api/v1/platform/companies/{cara}/price-per-employee", new { pricePerEmployee = 2_500m, reason = "Contrato negociado" }, Ct);
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        var s = await set.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal(2_500m, s.GetProperty("pricePerEmployee").GetDecimal());
+        Assert.Equal(200_000m + (10 * 2_500m), s.GetProperty("totalAmount").GetDecimal());
+
+        var other = await env.PlatformAdmin.GetFromJsonAsync<JsonElement>($"/api/v1/platform/companies/{barata}/subscription", Ct);
+        Assert.Equal(1_500m, other.GetProperty("pricePerEmployee").GetDecimal());
     }
 
     [Fact]

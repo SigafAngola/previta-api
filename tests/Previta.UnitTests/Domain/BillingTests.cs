@@ -26,42 +26,83 @@ public sealed class BillingTests
     }
 
     [Fact]
-    public void Aumentar_limite_cobra_so_os_colaboradores_acrescentados()
+    public void Acrescimo_anual_entra_no_pacote_e_cobra_os_meses_que_faltam()
     {
         var s = Start50();
 
-        var charge = s.IncreaseEmployeeLimit(80, Start.AddMonths(3));
+        // 13/03/2027 até 12/12/2027: 9 meses (o mês começado conta inteiro).
+        var charge = s.AddEmployees(30, ExtensionPeriod.Annual, 1, Start.AddMonths(3)).Value;
 
-        Assert.True(charge.IsSuccess);
-        Assert.Equal(30, charge.Value.Quantity);
-        Assert.Equal(45_000m, charge.Value.Amount);
-        Assert.Equal(80, s.EmployeeLimit);
-        Assert.Equal(200_000m + (80 * 1_500m), s.TotalAmount);
+        Assert.Equal(9, charge.Periods);
+        Assert.Equal(s.PeriodEnd, charge.ValidUntil);
+        Assert.Equal(1_125m, charge.UnitPrice);
+        Assert.Equal(33_750m, charge.Amount);
+        Assert.Equal(50, s.EmployeeLimit);
+        Assert.Equal(80, s.EffectiveEmployeeLimit(Start.AddMonths(3)));
+        Assert.Equal(50, s.EffectiveEmployeeLimit(Start.AddMonths(2)));
     }
 
-    [Theory]
-    [InlineData(50)]
-    [InlineData(10)]
-    public void Limite_nao_diminui_nem_fica_igual(int newLimit)
+    [Fact]
+    public void Acrescimo_mensal_cobra_N_doze_avos_e_expira()
+    {
+        var s = Start50();
+        var on = Start.AddDays(10);
+
+        var charge = s.AddEmployees(10, ExtensionPeriod.Monthly, 2, on).Value;
+
+        Assert.Equal(250m, charge.UnitPrice);
+        Assert.Equal(2_500m, charge.Amount);
+        Assert.Equal(on.AddMonths(2).AddDays(-1), charge.ValidUntil);
+        Assert.Equal(60, s.EffectiveEmployeeLimit(charge.ValidUntil!.Value));
+        Assert.Equal(50, s.EffectiveEmployeeLimit(charge.ValidUntil!.Value.AddDays(1)));
+    }
+
+    [Fact]
+    public void Acrescimo_semanal_cobra_N_cinquenta_e_dois_avos()
     {
         var s = Start50();
 
-        var result = s.IncreaseEmployeeLimit(newLimit, Start);
+        var charge = s.AddEmployees(4, ExtensionPeriod.Weekly, 3, Start).Value;
 
-        Assert.Equal(BillingErrors.EmployeeLimitNotIncreased, result.Error);
-        Assert.Equal(50, s.EmployeeLimit);
+        Assert.Equal(86.54m, charge.UnitPrice);
+        Assert.Equal(346.16m, charge.Amount);
+        Assert.Equal(Start.AddDays(20), charge.ValidUntil);
+    }
+
+    [Fact]
+    public void Acrescimo_nao_passa_do_fim_da_adesao()
+    {
+        var s = Start50();
+
+        Assert.Equal(BillingErrors.ExtensionBeyondPeriod, s.AddEmployees(5, ExtensionPeriod.Monthly, 3, s.PeriodEnd.AddMonths(-1)).Error);
+        Assert.Equal(BillingErrors.ExtensionPeriodsInvalid, s.AddEmployees(5, ExtensionPeriod.Monthly, 13, Start).Error);
+        Assert.Equal(BillingErrors.ExtensionPeriodsInvalid, s.AddEmployees(5, ExtensionPeriod.Weekly, 0, Start).Error);
         Assert.Equal(2, s.Charges.Count);
     }
 
     [Fact]
-    public void Capacidade_respeita_o_limite_contratado()
+    public void Preco_por_empresa_recalcula_colaboradores_por_pagar()
     {
         var s = Start50();
 
-        Assert.True(s.EnsureEmployeeCapacity(49).IsSuccess);
-        Assert.True(s.EnsureEmployeeCapacity(40, 10).IsSuccess);
-        Assert.Equal(BillingErrors.EmployeeLimitReached, s.EnsureEmployeeCapacity(50).Error);
-        Assert.Equal(BillingErrors.EmployeeLimitReached, s.EnsureEmployeeCapacity(45, 6).Error);
+        Assert.True(s.SetPricePerEmployee(2_000m).IsSuccess);
+
+        Assert.Equal(2_000m, s.PricePerEmployee);
+        Assert.Equal(200_000m + (50 * 2_000m), s.TotalAmount);
+        Assert.Equal(1_000m, s.AddEmployees(1, ExtensionPeriod.Monthly, 6, Start).Value.UnitPrice);
+        Assert.Equal(BillingErrors.PricePerEmployeeInvalid, s.SetPricePerEmployee(-5m).Error);
+    }
+
+    [Fact]
+    public void Capacidade_respeita_o_limite_em_vigor()
+    {
+        var s = Start50();
+        s.AddEmployees(5, ExtensionPeriod.Weekly, 1, Start);
+
+        Assert.True(s.EnsureEmployeeCapacity(54, Start).IsSuccess);
+        Assert.Equal(BillingErrors.EmployeeLimitReached, s.EnsureEmployeeCapacity(55, Start).Error);
+        Assert.Equal(BillingErrors.EmployeeLimitReached, s.EnsureEmployeeCapacity(50, Start.AddDays(7)).Error);
+        Assert.True(s.EnsureEmployeeCapacity(40, Start.AddDays(7), 10).IsSuccess);
     }
 
     [Theory]

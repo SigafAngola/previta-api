@@ -158,6 +158,9 @@ namespace Previta.Infrastructure.Persistence.Migrations
                     unit_price = table.Column<decimal>(type: "numeric(15,2)", precision: 15, scale: 2, nullable: false),
                     amount = table.Column<decimal>(type: "numeric(18,2)", precision: 18, scale: 2, nullable: false),
                     issued_on = table.Column<DateOnly>(type: "date", nullable: false),
+                    valid_until = table.Column<DateOnly>(type: "date", nullable: true),
+                    period = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
+                    periods = table.Column<int>(type: "integer", nullable: true),
                     status = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false),
                     subscription_id = table.Column<Guid>(type: "uuid", nullable: false)
                 },

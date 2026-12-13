@@ -40,18 +40,18 @@ internal sealed class BillingRepository(PrevitaDbContext db) : IBillingRepositor
     public Task<Subscription?> GetActiveSubscriptionAsync(Guid companyId, CancellationToken cancellationToken) =>
         db.Subscriptions.FirstOrDefaultAsync(s => s.CompanyId == companyId && s.Status == SubscriptionStatus.Active, cancellationToken);
 
-    public async Task<IReadOnlyDictionary<Guid, int>> GetEmployeeLimitsAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Subscription>> ListActiveSubscriptionsAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(companyIds);
         if (companyIds.Count == 0)
         {
-            return new Dictionary<Guid, int>();
+            return [];
         }
 
         var ids = companyIds.Distinct().ToList();
         return await db.Subscriptions.AsNoTracking()
             .Where(s => ids.Contains(s.CompanyId) && s.Status == SubscriptionStatus.Active)
-            .ToDictionaryAsync(s => s.CompanyId, s => s.EmployeeLimit, cancellationToken);
+            .ToListAsync(cancellationToken);
     }
 
     public Task<PagedResult<Subscription>> ListSubscriptionsAsync(SubscriptionListQuery query, CancellationToken cancellationToken)

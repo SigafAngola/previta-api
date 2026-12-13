@@ -8,7 +8,8 @@ Pedido do dono do produto em 13/12/2026. Decisões em [ADR-017 (revisto)](../adr
 - Adesão ao sistema por **1 ano**: valor da tabela de preços (referência: **200 000 Kz**).
 - Mais **valor por colaborador** × número de colaboradores contratado (o limite).
 - Os valores vivem na tabela de preços (com histórico), definida pela equipa PREVITA. Mudar a tabela não altera adesões já emitidas.
-- Aumentar o limite gera uma cobrança dos colaboradores acrescentados ao valor por colaborador da adesão (sem pro-rata nesta versão).
+- O valor por colaborador pode ser diferente em cada empresa: a adesão começa com o da tabela e a equipa PREVITA define o negociado.
+- Colaboradores acrescentados: a equipa PREVITA escolhe **anual** (no pacote, até ao fim do período, cobra os meses que faltam), **mensal** (N meses × 1/12) ou **semanal** (N semanas × 1/52). Contam para o limite só enquanto estão válidos.
 
 ## Primeiro passo (equipa PREVITA)
 
@@ -32,7 +33,10 @@ POST /api/v1/platform/billing/prices
 | Equipa PREVITA | `GET /api/v1/platform/billing/prices/current`, `GET /api/v1/platform/billing/prices` | Tabela em vigor e histórico |
 | Equipa PREVITA | `GET /api/v1/platform/billing/subscriptions?tenantId=&companyId=&status=&hasOutstanding=` | Todas as adesões, com filtros e paginação |
 | Equipa PREVITA | `GET /api/v1/platform/companies/{companyId}/subscription` | Adesão de uma empresa |
-| Equipa PREVITA | `POST /api/v1/platform/companies/{companyId}/employee-limit` `{ "newLimit", "reason" }` | Aumenta o limite (só aumenta), cobra o acréscimo e audita o motivo |
+| Equipa PREVITA | `POST /api/v1/platform/companies/{companyId}/additional-employees` `{ "quantity", "period": "Annual" \| "Monthly" \| "Weekly", "periods", "reason" }` | Acrescenta colaboradores pelo tempo escolhido, cobra esse tempo e audita o motivo |
+| Equipa PREVITA | `PUT /api/v1/platform/companies/{companyId}/price-per-employee` `{ "pricePerEmployee", "reason" }` | Valor por colaborador negociado com a empresa |
+
+Na adesão, `employeeLimit` é o limite em vigor hoje e `baseEmployeeLimit` o contratado no registo. Cada acréscimo aparece em `charges` com `period`, `periods` e `validUntil`.
 
 Exemplo de registo (frontend):
 
@@ -61,3 +65,4 @@ Templates em `src/Previta.Infrastructure/Email/Templates/` (`.html` + `.txt`). O
 ## Empresas antigas
 
 Empresas registadas antes desta versão ficam sem logotipo, contactos vazios e sem adesão (`employeeLimit` nulo).
+Os dados de demonstração (`Seed:DemoData`) criam uma tabela de preços (200 000 Kz + 1 500 Kz por colaborador) e adesões para as empresas de demo.

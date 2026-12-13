@@ -19,8 +19,8 @@ public interface IBillingRepository
 
     Task<Subscription?> GetActiveSubscriptionAsync(Guid companyId, CancellationToken cancellationToken);
 
-    /// <summary>Limite de colaboradores da adesão activa de cada empresa pedida (as que não têm adesão ficam de fora).</summary>
-    Task<IReadOnlyDictionary<Guid, int>> GetEmployeeLimitsAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken);
+    /// <summary>Adesões activas das empresas pedidas (as que não têm adesão ficam de fora), sem tracking.</summary>
+    Task<IReadOnlyList<Subscription>> ListActiveSubscriptionsAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken);
 
     Task<PagedResult<Subscription>> ListSubscriptionsAsync(SubscriptionListQuery query, CancellationToken cancellationToken);
 
@@ -36,7 +36,21 @@ public sealed record BillingPriceDto(Guid Id, decimal AnnualAdhesionFee, decimal
     }
 }
 
-public sealed record SubscriptionChargeDto(Guid Id, string Kind, int Quantity, decimal UnitPrice, decimal Amount, DateOnly IssuedOn, string Status);
+/// <summary>
+/// Linha de cobrança. Nos acréscimos (<c>AdditionalEmployees</c>): <c>Period</c> (Annual, Monthly, Weekly),
+/// <c>Periods</c> (meses ou semanas cobrados) e <c>ValidUntil</c> (último dia em que contam para o limite).
+/// </summary>
+public sealed record SubscriptionChargeDto(
+    Guid Id,
+    string Kind,
+    int Quantity,
+    decimal UnitPrice,
+    decimal Amount,
+    DateOnly IssuedOn,
+    DateOnly? ValidUntil,
+    string? Period,
+    int? Periods,
+    string Status);
 
 public sealed record SubscriptionDto(
     Guid Id,
@@ -44,6 +58,7 @@ public sealed record SubscriptionDto(
     Guid CompanyId,
     string Status,
     int EmployeeLimit,
+    int BaseEmployeeLimit,
     DateOnly PeriodStart,
     DateOnly PeriodEnd,
     decimal AnnualAdhesionFee,
@@ -53,7 +68,8 @@ public sealed record SubscriptionDto(
     decimal OutstandingAmount,
     IReadOnlyList<SubscriptionChargeDto> Charges)
 {
-    public static SubscriptionDto From(Subscription s)
+    /// <summary><c>EmployeeLimit</c> é o limite em vigor no dia <paramref name="today"/> (contratados + acréscimos válidos).</summary>
+    public static SubscriptionDto From(Subscription s, DateOnly today)
     {
         ArgumentNullException.ThrowIfNull(s);
         return new(
@@ -61,6 +77,7 @@ public sealed record SubscriptionDto(
             s.TenantId,
             s.CompanyId,
             s.Status.ToString(),
+            s.EffectiveEmployeeLimit(today),
             s.EmployeeLimit,
             s.PeriodStart,
             s.PeriodEnd,
@@ -69,7 +86,11 @@ public sealed record SubscriptionDto(
             s.Currency,
             s.TotalAmount,
             s.OutstandingAmount,
-            [.. s.Charges.Select(c => new SubscriptionChargeDto(c.Id, c.Kind.ToString(), c.Quantity, c.UnitPrice, c.Amount, c.IssuedOn, c.Status.ToString()))]);
+            [.. s.Charges
+                .OrderBy(c => c.Kind)
+                .ThenBy(c => c.IssuedOn)
+                .ThenBy(c => c.Id)
+                .Select(c => new SubscriptionChargeDto(c.Id, c.Kind.ToString(), c.Quantity, c.UnitPrice, c.Amount, c.IssuedOn, c.ValidUntil, c.Period?.ToString(), c.Periods, c.Status.ToString()))]);
     }
 }
 
@@ -93,13 +114,33 @@ public static class SubscriptionSorting
     public static readonly SortOptions Options = new(new HashSet<string>(StringComparer.Ordinal) { PeriodEnd, PeriodStart, CreatedAt }, "-" + CreatedAt);
 }
 
-public sealed record IncreaseEmployeeLimitCommand(int? NewLimit, string? Reason);
+/// <summary>
+/// Acrescentar colaboradores a uma empresa: <c>Period</c> = Annual (no pacote anual, até ao fim do período),
+/// Monthly ou Weekly; <c>Periods</c> = número de meses ou semanas (ignorado no anual, por omissão 1).
+/// </summary>
+public sealed record AddEmployeesCommand(int? Quantity, string? Period, int? Periods, string? Reason);
 
-public sealed class IncreaseEmployeeLimitValidator : AbstractValidator<IncreaseEmployeeLimitCommand>
+public sealed class AddEmployeesValidator : AbstractValidator<AddEmployeesCommand>
 {
-    public IncreaseEmployeeLimitValidator()
+    public AddEmployeesValidator()
     {
-        RuleFor(c => c.NewLimit).NotNull().InclusiveBetween(1, Subscription.MaxEmployeeLimit);
+        RuleFor(c => c.Quantity).NotNull().InclusiveBetween(1, Subscription.MaxEmployeeLimit);
+        RuleFor(c => c.Period).NotEmpty()
+            .Must(p => Enum.TryParse<ExtensionPeriod>(p, ignoreCase: true, out var v) && Enum.IsDefined(v))
+            .WithMessage("Período inválido. Valores permitidos: Annual, Monthly, Weekly.");
+        RuleFor(c => c.Periods).InclusiveBetween(1, Subscription.MaxWeeks);
+        RuleFor(c => c.Reason).NotEmpty().MaximumLength(500);
+    }
+}
+
+/// <summary>Valor anual por colaborador negociado para uma empresa (o valor não é igual para todas as empresas).</summary>
+public sealed record SetCompanyPriceCommand(decimal? PricePerEmployee, string? Reason);
+
+public sealed class SetCompanyPriceValidator : AbstractValidator<SetCompanyPriceCommand>
+{
+    public SetCompanyPriceValidator()
+    {
+        RuleFor(c => c.PricePerEmployee).NotNull().GreaterThanOrEqualTo(0).LessThanOrEqualTo(BillingPrice.MaxAmount).PrecisionScale(15, 2, true);
         RuleFor(c => c.Reason).NotEmpty().MaximumLength(500);
     }
 }
@@ -119,7 +160,8 @@ public sealed class SetBillingPriceValidator : AbstractValidator<SetBillingPrice
 
 public sealed class BillingHandlers(
     IValidator<SetBillingPriceCommand> validator,
-    IValidator<IncreaseEmployeeLimitCommand> limitValidator,
+    IValidator<AddEmployeesCommand> addEmployeesValidator,
+    IValidator<SetCompanyPriceCommand> companyPriceValidator,
     ITenantContext context,
     AccessControl access,
     IBillingRepository billing,
@@ -199,7 +241,7 @@ public sealed class BillingHandlers(
         }
 
         var subscription = await billing.GetActiveSubscriptionAsync(companyId, cancellationToken);
-        return subscription is null ? BillingErrors.SubscriptionNotFound : UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription));
+        return subscription is null ? BillingErrors.SubscriptionNotFound : UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription, Today()));
     }
 
     public async Task<UseCaseResult<PagedResult<SubscriptionDto>>> ListSubscriptionsAsync(
@@ -224,25 +266,26 @@ public sealed class BillingHandlers(
         }
 
         var result = await billing.ListSubscriptionsAsync(new SubscriptionListQuery(request.Value, tenantId, companyId, parsedStatus.Value, hasOutstanding), cancellationToken);
-        return UseCaseResult<PagedResult<SubscriptionDto>>.Success(result.Map(SubscriptionDto.From));
+        var today = Today();
+        return UseCaseResult<PagedResult<SubscriptionDto>>.Success(result.Map(s => SubscriptionDto.From(s, today)));
     }
 
     /// <summary>
-    /// Só a equipa PREVITA aumenta o limite de colaboradores de uma empresa. Gera a cobrança dos colaboradores
-    /// acrescentados e fica auditado com o motivo.
+    /// Só a equipa PREVITA acrescenta colaboradores a uma empresa: no pacote anual, por meses ou por semanas, cobrando
+    /// esse tempo. Fica auditado com o motivo.
     /// </summary>
-    public async Task<UseCaseResult<SubscriptionDto>> IncreaseEmployeeLimitAsync(Guid companyId, IncreaseEmployeeLimitCommand command, CancellationToken cancellationToken)
+    public async Task<UseCaseResult<SubscriptionDto>> AddEmployeesAsync(Guid companyId, AddEmployeesCommand command, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(command);
 
         var decision = access.CanOnPlatform(Permissions.PlatformBillingManage);
         if (!decision.Allowed)
         {
-            await audit.WriteAsync(new AuditEntry("platform.employee_limit_increase", AuditOutcomes.Denied, context.TenantId, context.UserId, "company", companyId, decision.Reason), cancellationToken);
+            await audit.WriteAsync(new AuditEntry("platform.employees_add", AuditOutcomes.Denied, context.TenantId, context.UserId, "company", companyId, decision.Reason), cancellationToken);
             return AccessControl.ToError(decision, context);
         }
 
-        var validation = await limitValidator.ValidateAsync(command, cancellationToken);
+        var validation = await addEmployeesValidator.ValidateAsync(command, cancellationToken);
         if (!validation.IsValid)
         {
             return UseCaseResult<SubscriptionDto>.Invalid(validation.ToError());
@@ -254,24 +297,73 @@ public sealed class BillingHandlers(
             return BillingErrors.SubscriptionNotFound;
         }
 
-        var previous = subscription.EmployeeLimit;
-        var increased = subscription.IncreaseEmployeeLimit(command.NewLimit!.Value, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime));
-        if (increased.IsFailure)
+        var period = Enum.Parse<ExtensionPeriod>(command.Period!, ignoreCase: true);
+        var today = Today();
+        var added = subscription.AddEmployees(command.Quantity!.Value, period, command.Periods ?? 1, today);
+        if (added.IsFailure)
         {
-            return increased.Error;
+            return added.Error;
         }
 
         _ = await unitOfWork.TrySaveChangesAsync(cancellationToken);
+        var charge = added.Value;
         await audit.WriteAsync(
             new AuditEntry(
-                "platform.employee_limit_increase",
+                "platform.employees_add",
                 AuditOutcomes.Success,
                 subscription.TenantId,
                 context.UserId,
                 "company",
                 companyId,
-                $"{previous}->{subscription.EmployeeLimit}: {command.Reason!.Trim()}"),
+                $"+{charge.Quantity} {period} x{charge.Periods} até {charge.ValidUntil:yyyy-MM-dd}: {command.Reason!.Trim()}"),
             cancellationToken);
-        return UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription));
+        return UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription, today));
     }
+
+    /// <summary>Define o valor por colaborador negociado com a empresa. Auditado com o valor anterior e o motivo.</summary>
+    public async Task<UseCaseResult<SubscriptionDto>> SetCompanyPriceAsync(Guid companyId, SetCompanyPriceCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        var decision = access.CanOnPlatform(Permissions.PlatformBillingManage);
+        if (!decision.Allowed)
+        {
+            await audit.WriteAsync(new AuditEntry("platform.company_price_set", AuditOutcomes.Denied, context.TenantId, context.UserId, "company", companyId, decision.Reason), cancellationToken);
+            return AccessControl.ToError(decision, context);
+        }
+
+        var validation = await companyPriceValidator.ValidateAsync(command, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return UseCaseResult<SubscriptionDto>.Invalid(validation.ToError());
+        }
+
+        var subscription = await billing.GetActiveSubscriptionAsync(companyId, cancellationToken);
+        if (subscription is null)
+        {
+            return BillingErrors.SubscriptionNotFound;
+        }
+
+        var previous = subscription.PricePerEmployee;
+        var set = subscription.SetPricePerEmployee(command.PricePerEmployee!.Value);
+        if (set.IsFailure)
+        {
+            return set.Error;
+        }
+
+        _ = await unitOfWork.TrySaveChangesAsync(cancellationToken);
+        await audit.WriteAsync(
+            new AuditEntry(
+                "platform.company_price_set",
+                AuditOutcomes.Success,
+                subscription.TenantId,
+                context.UserId,
+                "company",
+                companyId,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{previous}->{subscription.PricePerEmployee}: {command.Reason!.Trim()}")),
+            cancellationToken);
+        return UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription, Today()));
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 }

@@ -993,6 +993,15 @@ namespace Previta.Infrastructure.Persistence.Migrations
                                 .HasColumnType("character varying(50)")
                                 .HasColumnName("kind");
 
+                            b1.Property<string>("Period")
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)")
+                                .HasColumnName("period");
+
+                            b1.Property<int?>("Periods")
+                                .HasColumnType("integer")
+                                .HasColumnName("periods");
+
                             b1.Property<int>("Quantity")
                                 .HasColumnType("integer")
                                 .HasColumnName("quantity");
@@ -1011,6 +1020,10 @@ namespace Previta.Infrastructure.Persistence.Migrations
                                 .HasPrecision(15, 2)
                                 .HasColumnType("numeric(15,2)")
                                 .HasColumnName("unit_price");
+
+                            b1.Property<DateOnly?>("ValidUntil")
+                                .HasColumnType("date")
+                                .HasColumnName("valid_until");
 
                             b1.HasKey("Id")
                                 .HasName("pk_subscription_charges");

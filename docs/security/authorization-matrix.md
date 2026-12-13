@@ -23,11 +23,11 @@ Estado em 11/12/2026 (Fase 3, primeira parte). Fonte de verdade: `src/Previta.Do
 
 | Permissão | Quem | O que permite |
 | --- | --- | --- |
-| `platform.billing.manage` | PLATFORM_SUPER_ADMIN | Tabela de preços, adesões de todas as empresas, aumentar o limite de colaboradores |
+| `platform.billing.manage` | PLATFORM_SUPER_ADMIN | Tabela de preços, adesões de todas as empresas, valor por colaborador de cada empresa, acrescentar colaboradores |
 | `org.companies.manage` | TENANT_ADMIN | Registar empresa (define o limite inicial) e ver a adesão da empresa (`GET /companies/{id}/subscription`) |
 | `org.companies.read` | Papéis de tenant com leitura de empresas | Ver empresa, limite e logotipo, dentro do âmbito da membership |
 
-Ninguém do tenant aumenta o limite de colaboradores: só a equipa PREVITA.
+Ninguém do tenant acrescenta colaboradores nem muda preços: só a equipa PREVITA.
 
 ### Suporte (tickets)
 

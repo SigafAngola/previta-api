@@ -240,7 +240,7 @@ public sealed class CompanyHandlers(
         var subscription = await billing.GetActiveSubscriptionAsync(company.Id, cancellationToken);
         return subscription is null || subscription.TenantId != company.TenantId
             ? BillingErrors.SubscriptionNotFound
-            : UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription));
+            : UseCaseResult<SubscriptionDto>.Success(SubscriptionDto.From(subscription, Today()));
     }
 
     public async Task<UseCaseResult<CompanyDto>> GetAsync(Guid id, CancellationToken cancellationToken)
@@ -257,7 +257,7 @@ public sealed class CompanyHandlers(
             return CompanyErrors.NotFound;
         }
 
-        var limits = await billing.GetEmployeeLimitsAsync([company.Id], cancellationToken);
+        var limits = await EmployeeLimitsAsync([company.Id], cancellationToken);
         return UseCaseResult<CompanyDto>.Success(CompanyDto.From(company, limits.TryGetValue(company.Id, out var limit) ? limit : null));
     }
 
@@ -284,7 +284,17 @@ public sealed class CompanyHandlers(
 
         // ABAC: memberships com âmbito só vêem as suas empresas.
         var result = await companies.ListAsync(new CompanyListQuery(request.Value, parsedStatus.Value), context.CompanyScope, cancellationToken);
-        var limits = await billing.GetEmployeeLimitsAsync([.. result.Items.Select(c => c.Id)], cancellationToken);
+        var limits = await EmployeeLimitsAsync([.. result.Items.Select(c => c.Id)], cancellationToken);
         return UseCaseResult<PagedResult<CompanyDto>>.Success(result.Map(c => CompanyDto.From(c, limits.TryGetValue(c.Id, out var limit) ? limit : null)));
     }
+
+    /// <summary>Limite em vigor hoje (contratados + acréscimos válidos) de cada empresa com adesão activa.</summary>
+    private async Task<Dictionary<Guid, int>> EmployeeLimitsAsync(IReadOnlyCollection<Guid> companyIds, CancellationToken cancellationToken)
+    {
+        var today = Today();
+        var subscriptions = await billing.ListActiveSubscriptionsAsync(companyIds, cancellationToken);
+        return subscriptions.ToDictionary(s => s.CompanyId, s => s.EffectiveEmployeeLimit(today));
+    }
+
+    private DateOnly Today() => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 }
