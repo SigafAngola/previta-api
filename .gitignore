@@ -1,0 +1,15 @@
+bin/
+obj/
+out/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+*.swp
+.env
+.env.*
+!.env.example
+appsettings.*.local.json

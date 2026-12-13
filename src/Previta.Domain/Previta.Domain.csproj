@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- O domínio não tem dependências externas: nem EF Core, nem ASP.NET Core, nem bibliotecas de validação. -->
+</Project>
