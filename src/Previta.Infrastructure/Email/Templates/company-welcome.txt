@@ -1,0 +1,19 @@
+Bem-vinda ao {{productName}}, {{companyName}}
+
+Olá, {{contactName}}.
+
+A empresa {{companyName}} foi registada no {{productName}}, o sistema de medicina e segurança no trabalho que vai acompanhar a saúde ocupacional dos seus colaboradores: exames, aptidões, prazos e documentos num só lugar.
+
+DADOS DO REGISTO
+- NIF: {{taxNumber}}
+- Colaboradores contratados: {{employeeLimit}}
+- Adesão válida: {{periodStart}} a {{periodEnd}}
+
+ADESÃO ANUAL
+- Adesão ao sistema (1 ano): {{adhesionFee}}
+- {{employeeLimit}} colaboradores × {{pricePerEmployee}}: {{employeesAmount}}
+- Total: {{totalAmount}}
+
+O boletim de cobrança e a factura seguem em separado. Os acessos dos utilizadores da empresa são criados pelo administrador e cada pessoa recebe o seu próprio email de boas-vindas.
+{{appLinkText}}
+Precisa de mais colaboradores? O limite contratado pode ser aumentado a qualquer momento: peça à equipa {{productName}} e os colaboradores acrescentados são cobrados ao mesmo valor por colaborador.

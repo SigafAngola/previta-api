@@ -9,6 +9,9 @@ public static class Permissions
     // Plataforma (só equipa PREVITA, fora de qualquer tenant).
     public const string PlatformTenantsManage = "platform.tenants.manage";
 
+    /// <summary>Tabela de preços, adesões das empresas e aumento do limite de colaboradores.</summary>
+    public const string PlatformBillingManage = "platform.billing.manage";
+
     // Identidade dentro do tenant.
     public const string MembersRead = "identity.members.read";
     public const string MembersManage = "identity.members.manage";
@@ -27,6 +30,7 @@ public static class Permissions
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.Ordinal)
     {
         PlatformTenantsManage,
+        PlatformBillingManage,
         MembersRead,
         MembersManage,
         CompaniesRead,

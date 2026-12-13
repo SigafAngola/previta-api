@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Previta.Application.Identity;
+using Previta.Application.Platform.Onboarding;
 using Previta.Application.Security;
 using Previta.Infrastructure;
 using Previta.Infrastructure.Identity;
@@ -30,6 +31,8 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
     /// <summary>Emails de identidade "enviados" pela API (substitui a fila e o SMTP).</summary>
     public CapturingIdentityEmails Emails { get; } = new();
 
+    public CapturingWelcomeEmails Welcome { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -38,7 +41,11 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", authPermitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("RateLimiting:PasswordResetPermitPerMinute", authPermitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Auth:PasswordReset:ResendCooldown", resendCooldown);
-        builder.ConfigureTestServices(services => services.AddSingleton<IIdentityEmails>(Emails));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IIdentityEmails>(Emails);
+            services.AddSingleton<IWelcomeEmails>(Welcome);
+        });
     }
 
     public async Task MigrateAsync()
@@ -118,6 +125,28 @@ public sealed class CapturingIdentityEmails : IIdentityEmails
     public Task SendPasswordChangedAsync(PasswordChangedEmail email, CancellationToken cancellationToken)
     {
         _changed.Enqueue(email);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class CapturingWelcomeEmails : IWelcomeEmails
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<CompanyWelcomeEmail> _companies = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<UserWelcomeEmail> _users = new();
+
+    public IReadOnlyList<CompanyWelcomeEmail> Companies => [.. _companies];
+
+    public IReadOnlyList<UserWelcomeEmail> Users => [.. _users];
+
+    public Task SendCompanyWelcomeAsync(CompanyWelcomeEmail email, CancellationToken cancellationToken)
+    {
+        _companies.Enqueue(email);
+        return Task.CompletedTask;
+    }
+
+    public Task SendUserWelcomeAsync(UserWelcomeEmail email, CancellationToken cancellationToken)
+    {
+        _users.Enqueue(email);
         return Task.CompletedTask;
     }
 }

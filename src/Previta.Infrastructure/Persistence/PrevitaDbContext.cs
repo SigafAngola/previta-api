@@ -4,6 +4,7 @@ using Previta.Application.Security;
 using Previta.Domain.Common;
 using Previta.Domain.Identity;
 using Previta.Domain.Organization.Companies;
+using Previta.Domain.Platform.Billing;
 using Previta.Domain.Platform.Tenants;
 using Previta.Domain.Support.Tickets;
 using Previta.Infrastructure.Auditing;
@@ -33,6 +34,12 @@ public sealed class PrevitaDbContext(DbContextOptions<PrevitaDbContext> options,
     public DbSet<Company> Companies => Set<Company>();
 
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+
+    public DbSet<CompanyLogo> CompanyLogos => Set<CompanyLogo>();
+
+    public DbSet<BillingPrice> BillingPrices => Set<BillingPrice>();
+
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
 
     internal DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 

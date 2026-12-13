@@ -24,7 +24,7 @@ public static class Roles
     public static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> Platform =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
-            [PlatformSuperAdmin] = Set(Permissions.PlatformTenantsManage, Permissions.SupportTicketsManageAll, Permissions.SupportTicketsClinicalArea),
+            [PlatformSuperAdmin] = Set(Permissions.PlatformTenantsManage, Permissions.PlatformBillingManage, Permissions.SupportTicketsManageAll, Permissions.SupportTicketsClinicalArea),
 
             // Suporte não tem acesso a dados de tenants por omissão; o acesso just-in-time chega numa fase seguinte.
             // Responde a tickets de suporte de todos os tenants: só ao ticket, nunca aos dados que ele refere.

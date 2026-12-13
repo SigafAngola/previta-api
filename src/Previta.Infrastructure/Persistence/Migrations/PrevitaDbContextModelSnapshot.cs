@@ -332,15 +332,53 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasDefaultValue("")
+                        .HasColumnName("address");
+
+                    b.Property<string>("ContactName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)")
+                        .HasDefaultValue("")
+                        .HasColumnName("contact_name");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasDefaultValue("")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("HasLogo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("has_logo");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasDefaultValue("")
+                        .HasColumnName("phone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -378,6 +416,186 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_companies_tenant_id_tax_number");
 
                     b.ToTable("companies", "org");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Organization.Companies.CompanyLogo", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("CompanyId")
+                        .HasName("pk_company_logos");
+
+                    b.HasIndex("TenantId", "CompanyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_company_logos_tenant_id_company_id");
+
+                    b.ToTable("company_logos", "org", t =>
+                        {
+                            t.HasCheckConstraint("ck_company_logos_size", "octet_length(content) <= 1048576");
+                        });
+                });
+
+            modelBuilder.Entity("Previta.Domain.Platform.Billing.BillingPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AnnualAdhesionFee")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("numeric(15,2)")
+                        .HasColumnName("annual_adhesion_fee");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset>("EffectiveFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_from");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("PricePerEmployee")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("numeric(15,2)")
+                        .HasColumnName("price_per_employee");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_billing_prices");
+
+                    b.HasIndex("EffectiveFrom")
+                        .HasDatabaseName("ix_billing_prices_effective_from");
+
+                    b.ToTable("billing_prices", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_billing_prices_adhesion", "annual_adhesion_fee > 0");
+
+                            t.HasCheckConstraint("ck_billing_prices_per_employee", "price_per_employee >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Previta.Domain.Platform.Billing.Subscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AnnualAdhesionFee")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("numeric(15,2)")
+                        .HasColumnName("annual_adhesion_fee");
+
+                    b.Property<Guid>("BillingPriceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("billing_price_id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<int>("EmployeeLimit")
+                        .HasColumnType("integer")
+                        .HasColumnName("employee_limit");
+
+                    b.Property<DateOnly>("PeriodEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("period_end");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date")
+                        .HasColumnName("period_start");
+
+                    b.Property<decimal>("PricePerEmployee")
+                        .HasPrecision(15, 2)
+                        .HasColumnType("numeric(15,2)")
+                        .HasColumnName("price_per_employee");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscriptions");
+
+                    b.HasIndex("BillingPriceId")
+                        .HasDatabaseName("ix_subscriptions_billing_price_id");
+
+                    b.HasIndex("CompanyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subscriptions_company_id")
+                        .HasFilter("status = 'Active'");
+
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("ix_subscriptions_tenant_id_company_id");
+
+                    b.ToTable("subscriptions", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscriptions_employee_limit", "employee_limit >= 1");
+                        });
                 });
 
             modelBuilder.Entity("Previta.Domain.Platform.Tenants.Tenant", b =>
@@ -717,6 +935,100 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_companies_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Organization.Companies.CompanyLogo", b =>
+                {
+                    b.HasOne("Previta.Domain.Organization.Companies.Company", null)
+                        .WithOne()
+                        .HasForeignKey("Previta.Domain.Organization.Companies.CompanyLogo", "TenantId", "CompanyId")
+                        .HasPrincipalKey("Previta.Domain.Organization.Companies.Company", "TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_company_logos_companies_tenant_id_company_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Platform.Billing.Subscription", b =>
+                {
+                    b.HasOne("Previta.Domain.Platform.Billing.BillingPrice", null)
+                        .WithMany()
+                        .HasForeignKey("BillingPriceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscriptions_billing_prices_billing_price_id");
+
+                    b.HasOne("Previta.Domain.Platform.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscriptions_tenants_tenant_id");
+
+                    b.HasOne("Previta.Domain.Organization.Companies.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subscriptions_companies_tenant_id_company_id");
+
+                    b.OwnsMany("Previta.Domain.Platform.Billing.SubscriptionCharge", "Charges", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)")
+                                .HasColumnName("amount");
+
+                            b1.Property<DateOnly>("IssuedOn")
+                                .HasColumnType("date")
+                                .HasColumnName("issued_on");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)")
+                                .HasColumnName("kind");
+
+                            b1.Property<int>("Quantity")
+                                .HasColumnType("integer")
+                                .HasColumnName("quantity");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)")
+                                .HasColumnName("status");
+
+                            b1.Property<Guid>("SubscriptionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("subscription_id");
+
+                            b1.Property<decimal>("UnitPrice")
+                                .HasPrecision(15, 2)
+                                .HasColumnType("numeric(15,2)")
+                                .HasColumnName("unit_price");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_subscription_charges");
+
+                            b1.HasIndex("SubscriptionId")
+                                .HasDatabaseName("ix_subscription_charges_subscription_id");
+
+                            b1.ToTable("subscription_charges", "platform", t =>
+                                {
+                                    t.HasCheckConstraint("ck_subscription_charges_quantity", "quantity >= 1");
+                                });
+
+                            b1.WithOwner()
+                                .HasForeignKey("SubscriptionId")
+                                .HasConstraintName("fk_subscription_charges_subscriptions_subscription_id");
+                        });
+
+                    b.Navigation("Charges");
                 });
 
             modelBuilder.Entity("Previta.Domain.Support.Tickets.SupportTicket", b =>
