@@ -24,26 +24,27 @@ public static class Roles
     public static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> Platform =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
-            [PlatformSuperAdmin] = Set(Permissions.PlatformTenantsManage),
+            [PlatformSuperAdmin] = Set(Permissions.PlatformTenantsManage, Permissions.SupportTicketsManageAll, Permissions.SupportTicketsClinicalArea),
 
             // Suporte não tem acesso a dados de tenants por omissão; o acesso just-in-time chega numa fase seguinte.
-            [PlatformSupport] = Set(),
+            // Responde a tickets de suporte de todos os tenants: só ao ticket, nunca aos dados que ele refere.
+            [PlatformSupport] = Set(Permissions.SupportTicketsManageAll, Permissions.SupportTicketsClinicalArea),
         };
 
     /// <summary>Papéis atribuíveis numa membership de tenant.</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> Tenant =
         new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal)
         {
-            [TenantAdmin] = Set(Permissions.MembersRead, Permissions.MembersManage, Permissions.CompaniesRead, Permissions.CompaniesManage),
-            [CompanyAdmin] = Set(Permissions.CompaniesRead, Permissions.MembersRead),
-            [HrManager] = Set(Permissions.CompaniesRead),
-            [OccupationalDoctor] = Set(Permissions.CompaniesRead),
-            [Nurse] = Set(Permissions.CompaniesRead),
-            [OccupationalTechnician] = Set(Permissions.CompaniesRead),
-            [Receptionist] = Set(Permissions.CompaniesRead),
-            [LaboratoryTechnician] = Set(),
-            [Employee] = Set(),
-            [Auditor] = Set(Permissions.CompaniesRead, Permissions.MembersRead),
+            [TenantAdmin] = Set(Permissions.MembersRead, Permissions.MembersManage, Permissions.CompaniesRead, Permissions.CompaniesManage, Permissions.SupportTicketsCreate, Permissions.SupportTicketsManage, Permissions.SupportTicketsClinicalArea),
+            [CompanyAdmin] = Set(Permissions.CompaniesRead, Permissions.MembersRead, Permissions.SupportTicketsCreate, Permissions.SupportTicketsManage),
+            [HrManager] = Set(Permissions.CompaniesRead, Permissions.SupportTicketsCreate, Permissions.SupportTicketsManage),
+            [OccupationalDoctor] = Set(Permissions.CompaniesRead, Permissions.SupportTicketsCreate),
+            [Nurse] = Set(Permissions.CompaniesRead, Permissions.SupportTicketsCreate),
+            [OccupationalTechnician] = Set(Permissions.CompaniesRead, Permissions.SupportTicketsCreate),
+            [Receptionist] = Set(Permissions.CompaniesRead, Permissions.SupportTicketsCreate),
+            [LaboratoryTechnician] = Set(Permissions.SupportTicketsCreate),
+            [Employee] = Set(Permissions.SupportTicketsCreate),
+            [Auditor] = Set(Permissions.CompaniesRead, Permissions.MembersRead, Permissions.SupportTicketsCreate),
         };
 
     public static IReadOnlySet<string> PermissionsFor(IEnumerable<string> roles, IReadOnlyDictionary<string, IReadOnlySet<string>> catalog)

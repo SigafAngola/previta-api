@@ -32,6 +32,14 @@ Todas as respostas de erro são `application/problem+json` (RFC 9457) com `type`
 | `ORG.COMPANY.TAX_NUMBER_INVALID` | 400 | NIF fora do formato aceite |
 | `ORG.COMPANY.TAX_NUMBER_TAKEN` | 409 | NIF já registado neste tenant |
 | `ORG.COMPANY.NOT_FOUND` | 404 | Empresa inexistente, de outro tenant ou fora do âmbito |
+| `SUPPORT.TICKET.SUBJECT_INVALID` | 400 | Assunto vazio ou com mais de 200 caracteres |
+| `SUPPORT.TICKET.BODY_INVALID` | 400 | Mensagem vazia ou com mais de 10 000 caracteres |
+| `SUPPORT.TICKET.NOT_FOUND` | 404 | Ticket inexistente ou que o utilizador não pode ver |
+| `SUPPORT.TICKET.INTERNAL_NOTE_FORBIDDEN` | 403 | Requerente a tentar escrever nota interna |
+| `SUPPORT.TICKET.CLOSED` | 409 | Ticket fechado não aceita alterações |
+| `SUPPORT.TICKET.INVALID_TRANSITION` | 409 | Mudança de estado não permitida a quem pede |
+| `SUPPORT.TICKET.SAME_STATUS` | 409 | O ticket já está nesse estado |
+| `RESOURCE.CONCURRENCY_CONFLICT` | 409 | Outra pessoa alterou o recurso entretanto |
 | `RESOURCE.NOT_FOUND` | 404 | Rota inexistente |
 | `REQUEST.METHOD_NOT_ALLOWED` | 405 | Método não suportado na rota |
 | `REQUEST.UNSUPPORTED_MEDIA_TYPE` | 415 | Content-Type não suportado |

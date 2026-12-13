@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Previta.Api.Endpoints.Identity;
 using Previta.Api.Endpoints.Organization;
 using Previta.Api.Endpoints.Platform;
+using Previta.Api.Endpoints.Support;
 using Previta.Api.Health;
 using Previta.Api.Http;
 using Previta.Api.Observability;
@@ -51,6 +52,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapMemberEndpoints();
 api.MapCompanyEndpoints();
+api.MapSupportTicketEndpoints();
 api.MapTenantEndpoints();
 
 await app.RunAsync();

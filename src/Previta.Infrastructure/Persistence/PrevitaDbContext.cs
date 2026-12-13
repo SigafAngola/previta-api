@@ -5,6 +5,7 @@ using Previta.Domain.Common;
 using Previta.Domain.Identity;
 using Previta.Domain.Organization.Companies;
 using Previta.Domain.Platform.Tenants;
+using Previta.Domain.Support.Tickets;
 using Previta.Infrastructure.Auditing;
 
 namespace Previta.Infrastructure.Persistence;
@@ -29,6 +30,8 @@ public sealed class PrevitaDbContext(DbContextOptions<PrevitaDbContext> options,
 
     public DbSet<Company> Companies => Set<Company>();
 
+    public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();
+
     internal DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     /// <summary>Lido pelo EF Core em cada consulta (parâmetro do filtro global).</summary>
@@ -38,6 +41,7 @@ public sealed class PrevitaDbContext(DbContextOptions<PrevitaDbContext> options,
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(PrevitaDbContext).Assembly);
+        modelBuilder.HasSequence<long>(Configurations.Support.SupportTicketConfiguration.NumberSequence, Schemas.Support).StartsAt(1000);
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

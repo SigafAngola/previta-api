@@ -64,6 +64,8 @@ public sealed class IdentityTests
             "NURSE", "OCCUPATIONAL_TECHNICIAN", "RECEPTIONIST", "LABORATORY_TECHNICIAN", "EMPLOYEE", "AUDITOR",
         ];
         Assert.All(expected, r => Assert.True(Roles.Platform.ContainsKey(r) || Roles.Tenant.ContainsKey(r), r));
-        Assert.Empty(Roles.Platform[Roles.PlatformSupport]);
+
+        // PLATFORM_SUPPORT só tem permissões sobre tickets de suporte, nunca sobre dados dos tenants.
+        Assert.All(Roles.Platform[Roles.PlatformSupport], p => Assert.StartsWith("support.tickets.", p, StringComparison.Ordinal));
     }
 }

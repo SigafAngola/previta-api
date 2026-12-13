@@ -4,6 +4,7 @@ using Previta.Application.Identity;
 using Previta.Application.Organization.Companies;
 using Previta.Application.Platform.Tenants;
 using Previta.Application.Security;
+using Previta.Application.Support.Tickets;
 
 namespace Previta.Application;
 
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddPlatformModule();
         services.AddIdentityModule();
         services.AddOrganizationModule();
+        services.AddSupportModule();
 
         return services;
     }
@@ -48,6 +50,13 @@ public static class DependencyInjection
     private static IServiceCollection AddOrganizationModule(this IServiceCollection services)
     {
         services.AddScoped<CompanyHandlers>();
+        return services;
+    }
+
+    private static IServiceCollection AddSupportModule(this IServiceCollection services)
+    {
+        services.AddScoped<SupportTicketAccess>();
+        services.AddScoped<SupportTicketHandlers>();
         return services;
     }
 }

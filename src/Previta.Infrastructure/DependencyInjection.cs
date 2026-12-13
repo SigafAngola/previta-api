@@ -6,6 +6,7 @@ using Previta.Application.Common;
 using Previta.Application.Identity;
 using Previta.Application.Organization.Companies;
 using Previta.Application.Platform.Tenants;
+using Previta.Application.Support.Tickets;
 using Previta.Infrastructure.Auditing;
 using Previta.Infrastructure.Identity;
 using Previta.Infrastructure.Notifications;
@@ -53,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IMembershipRepository, MembershipRepository>();
         services.AddScoped<ISessionRepository, SessionRepository>();
         services.AddScoped<ICompanyRepository, CompanyRepository>();
+        services.AddScoped<ISupportTicketRepository, SupportTicketRepository>();
 
         var auth = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
         services.AddSingleton(auth);
