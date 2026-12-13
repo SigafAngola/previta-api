@@ -67,6 +67,8 @@ services:
       Email__Smtp__Username: ${SMTP_USERNAME:-}
       Email__Smtp__Password: ${SMTP_PASSWORD:-}
       Email__Smtp__Security: ${SMTP_SECURITY:-Auto}
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -75,7 +77,7 @@ services:
       mailpit:
         condition: service_started
 
-  # Caixa de correio de desenvolvimento: apanha todos os emails da API, sem os entregar. Interface em :8025.
+  # Caixa de correio de desenvolvimento: apanha os emails da API e os alertas do Grafana, sem os entregar. Interface em :8025.
   mailpit:
     image: axllent/mailpit:v1.35
     ports:
@@ -89,6 +91,8 @@ services:
     environment:
       <<: *app-db
       DOTNET_ENVIRONMENT: Development
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -112,8 +116,26 @@ services:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Endereço usado nos links dos emails de alerta.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3000}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/previta-api.json
+      # Sem chamadas a grafana.com: não instala plugins em segundo plano nem envia estatísticas.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      # Alertas por email. Em desenvolvimento vão para o Mailpit (http://localhost:8025).
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alertas@previta.local}
+      GF_SMTP_ENABLED: "true"
+      # Mesmo servidor SMTP da API (SMTP_* no .env); sem SMTP_HOST vai para o Mailpit.
+      GF_SMTP_HOST: ${SMTP_HOST:-mailpit}:${SMTP_PORT:-1025}
+      GF_SMTP_USER: ${SMTP_USERNAME:-}
+      GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      GF_SMTP_FROM_ADDRESS: ${ALERT_EMAIL_FROM:-alertas@previta.local}
+      GF_SMTP_FROM_NAME: PREVITA Alertas
+      GF_SMTP_STARTTLS_POLICY: ${SMTP_STARTTLS_POLICY:-NoStartTLS}
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
@@ -122,6 +144,7 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+      - mailpit
 
 volumes:
   pgdata:

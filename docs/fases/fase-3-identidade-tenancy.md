@@ -50,7 +50,7 @@ Login, sessões e isolamento entre tenants funcionam de ponta a ponta, com 136 t
 - O NIF aceita 5 a 20 letras e dígitos: o formato oficial angolano não está validado [JUR].
 - O rate limit é em memória e por IP: com várias réplicas ou atrás de proxy é preciso ForwardedHeaders e Redis (ADR-011).
 - O Grafana e o Prometheus do Compose são para desenvolvimento: sem TLS e com credenciais do `.env`.
-- Não foi possível correr o `docker compose up` completo neste ambiente (limite de pedidos do Docker Hub). Os componentes foram validados em separado: imagens .NET, PostgreSQL, Prometheus e a configuração do Compose (`docker compose config`).
+- 13/12/2026: Prometheus e Grafana arrancados com `docker compose up -d prometheus grafana`, a receber métricas da API. Datasource ligado, dashboard carregado e os 10 painéis com dados. O Grafana não faz chamadas a grafana.com (plugins em segundo plano e estatísticas desligados).
 
 ## Comandos executados
 

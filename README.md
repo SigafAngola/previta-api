@@ -56,7 +56,7 @@ Ordem: `postgres` fica saudável, `migrator` aplica as migrations e cria o prime
 | Health | http://localhost:8080/health/live e /health/ready |
 | Prometheus | http://localhost:9090 |
 | Grafana (dashboard PREVITA API) | http://localhost:3000 |
-| Mailpit (emails de desenvolvimento) | http://localhost:8025 |
+| Mailpit (emails da API e alertas em desenvolvimento) | http://localhost:8025 |
 
 Passwords, chave JWT, administrador inicial e SMTP vêm de um ficheiro `.env` (ver `.env.example`). Sem `SMTP_HOST`, os emails (ex.: código de recuperação de password) ficam no Mailpit; ver [`docs/fases/recuperacao-password.md`](docs/fases/recuperacao-password.md). Os valores por omissão do Compose são só para desenvolvimento.
 
@@ -81,6 +81,17 @@ dotnet run --project src/Previta.Api --environment Development
 ```
 
 A API recusa arrancar sem `Auth:Jwt:SigningKey` (mínimo 32 bytes). Em Development existe uma chave só para desenvolvimento.
+
+## Notificações
+
+As notificações saem pelo gateway Provision (ADR-018). Por omissão estão desligadas (`Notifications:Provider=None`). Para ligar em desenvolvimento, sem pôr a chave em ficheiros do repositório:
+
+```bash
+dotnet user-secrets set "Notifications:Provider" "Provision" --project src/Previta.Api
+dotnet user-secrets set "Notifications:Provision:ApiKey" "<chave>" --project src/Previta.Api
+```
+
+A API e o Worker partilham estes segredos. Com Docker Compose ou em servidor, use as variáveis `Notifications__Provider=Provision` e `Notifications__Provision__ApiKey` (no Compose: `NOTIFICATIONS_PROVIDER` e `NOTIFICATIONS_PROVISION_API_KEY` no `.env`). Nenhuma notificação pode levar conteúdo clínico.
 
 ## Testes
 
@@ -112,6 +123,20 @@ Nunca são aplicadas no arranque da API (ADR-015). Um teste falha se o modelo ti
 - Isolamento em quatro camadas: contexto autenticado, filtro global do EF Core, constraints por tenant e Row-Level Security no PostgreSQL. A aplicação liga-se com um utilizador sem privilégios de superutilizador.
 - Autorização nos casos de uso: permissão do papel (RBAC) mais tenant e âmbito de empresas (ABAC). Matriz em [`docs/security/authorization-matrix.md`](docs/security/authorization-matrix.md).
 - Auditoria append-only de logins, reutilização de tokens, sessões, membros, empresas e tenants.
+
+## Alertas
+
+O Grafana avalia cinco regras a cada minuto e envia email para `ALERT_EMAIL_TO`:
+
+| Alerta | Dispara quando | Gravidade |
+| --- | --- | --- |
+| API sem métricas (em baixo) | A API não envia métricas há 2 minutos | critical |
+| Muitos erros 5xx | Mais de 5% de 5xx em 5 minutos, com pelo menos 5 erros, durante 2 minutos | critical |
+| Muitas respostas 4xx | Mais de 25% de 4xx em 10 minutos, com pelo menos 50 pedidos, durante 10 minutos | warning |
+| Muitas falhas de login | Mais de 30 logins recusados (401 ou 429) em 5 minutos | warning |
+| API lenta | p95 acima de 1 segundo durante 10 minutos | warning |
+
+Em desenvolvimento os emails ficam no Mailpit. Em produção configure `SMTP_*` no `.env`. As regras estão em `deploy/grafana/provisioning/alerting/previta-api.yml`.
 
 ## Listagens
 
