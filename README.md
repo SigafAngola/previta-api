@@ -60,6 +60,8 @@ Ordem: `postgres` fica saudável, `migrator` aplica as migrations e cria o prime
 
 Passwords, chave JWT, administrador inicial e SMTP vêm de um ficheiro `.env` (ver `.env.example`). Sem `SMTP_HOST`, os emails (ex.: código de recuperação de password) ficam no Mailpit; ver [`docs/fases/recuperacao-password.md`](docs/fases/recuperacao-password.md). Os valores por omissão do Compose são só para desenvolvimento.
 
+Guia para a equipa de frontend (CORS, utilizadores de demonstração, autenticação, listagens e erros): [`docs/frontend/integracao.md`](docs/frontend/integracao.md).
+
 ### Primeiros passos na API
 
 1. `POST /api/v1/auth/login` com o administrador do `.env` (por omissão `admin@previta.local`). Copie o `accessToken` para o botão **Authorize** do Swagger.
