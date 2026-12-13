@@ -22,7 +22,8 @@ public sealed class HealthTests(PostgresFixture postgres)
     [Fact]
     public async Task Ready_responde_503_quando_a_base_de_dados_nao_responde()
     {
-        await using var factory = new ApiFactory("Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=2");
+        var unreachable = "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=2";
+        await using var factory = new ApiFactory(new TestDatabase(unreachable, unreachable));
         var client = factory.CreateClient();
 
         var live = await client.GetAsync("/health/live", TestContext.Current.CancellationToken);

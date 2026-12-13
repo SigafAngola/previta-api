@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Previta.Application.Security;
 
 namespace Previta.Infrastructure.Persistence;
 
@@ -12,6 +13,6 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<P
     {
         var options = new DbContextOptionsBuilder<PrevitaDbContext>();
         DependencyInjection.ConfigureDbContext(options, "Host=localhost;Database=previta_design");
-        return new PrevitaDbContext(options.Options);
+        return new PrevitaDbContext(options.Options, new RequestContext());
     }
 }

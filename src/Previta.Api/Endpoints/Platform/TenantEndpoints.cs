@@ -1,4 +1,6 @@
+using Previta.Api.Endpoints.Identity;
 using Previta.Api.Http;
+using Previta.Application.Identity;
 using Previta.Application.Platform.Tenants;
 
 namespace Previta.Api.Endpoints.Platform;
@@ -10,7 +12,7 @@ internal static class TenantEndpoints
 {
     public static RouteGroupBuilder MapTenantEndpoints(this RouteGroupBuilder api)
     {
-        var group = api.MapGroup("/platform/tenants").WithTags("Platform");
+        var group = api.MapGroup("/platform/tenants").WithTags("Plataforma").RequireAuthorization();
 
         group.MapPost("/", CreateAsync)
             .WithName("CreateTenant")
@@ -25,8 +27,18 @@ internal static class TenantEndpoints
             .Produces<TenantDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/{id:guid}/members", AddMemberAsync)
+            .WithName("AddTenantMember")
+            .WithSummary("Adiciona um membro (por exemplo o primeiro TENANT_ADMIN) a um tenant. Só equipa PREVITA.")
+            .Produces<MemberView>(StatusCodes.Status201Created)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         return group;
     }
+
+    private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, AddMemberHandler handler, CancellationToken ct) =>
+        (await handler.HandleAsync(request.ToCommand(platformTenantId: id), ct)).ToHttp(m => Results.Created($"/api/v1/members/{m.MembershipId}", m));
 
     private static async Task<IResult> CreateAsync(
         CreateTenantRequest request,

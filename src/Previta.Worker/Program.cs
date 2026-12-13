@@ -4,7 +4,8 @@ using Previta.Worker;
 using Serilog;
 using Serilog.Formatting.Compact;
 
-var builder = Host.CreateApplicationBuilder(args);
+// Content root = pasta do executável, para encontrar os appsettings também com "dotnet run" a partir da raiz.
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)

@@ -1,8 +1,12 @@
 using System.Text.Json.Serialization;
+using Previta.Api.Endpoints.Identity;
+using Previta.Api.Endpoints.Organization;
 using Previta.Api.Endpoints.Platform;
 using Previta.Api.Health;
 using Previta.Api.Http;
 using Previta.Api.Observability;
+using Previta.Api.OpenApi;
+using Previta.Api.Security;
 using Previta.Application;
 using Previta.Infrastructure;
 
@@ -16,10 +20,12 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddPrevitaProblemDetails();
-builder.Services.AddOpenApi("v1");
+builder.Services.AddPrevitaOpenApi();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddPrevitaAuthentication(builder.Configuration);
+builder.Services.AddPrevitaRateLimiting(builder.Configuration);
 
 builder.Services.AddHealthChecks()
     .AddInfrastructureHealthChecks(HealthEndpoints.ReadyTag);
@@ -32,16 +38,20 @@ app.UsePrevitaRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+app.UseAuthentication();
+app.UseMiddleware<TenantContextMiddleware>();
+app.UseRateLimiter();
+app.UseAuthorization();
+
 app.MapOpenApi("/openapi/{documentName}.json");
+app.UsePrevitaSwaggerUi();
 app.MapPrevitaHealthEndpoints();
 
 var api = app.MapGroup("/api/v1");
-
-// Endpoints de arranque da plataforma: só activos por configuração até existir autenticação (Fase 3).
-if (app.Configuration.GetValue<bool>("Features:PlatformBootstrapEndpoints"))
-{
-    api.MapTenantEndpoints();
-}
+api.MapAuthEndpoints();
+api.MapMemberEndpoints();
+api.MapCompanyEndpoints();
+api.MapTenantEndpoints();
 
 await app.RunAsync();
 

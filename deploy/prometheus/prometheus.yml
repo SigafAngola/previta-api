@@ -1,0 +1,21 @@
+# Prometheus recebe as métricas da API por OTLP (push), em /api/v1/otlp/v1/metrics.
+# Arranque com --web.enable-otlp-receiver (ver docker-compose.yml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+otlp:
+  # service.name vira o label "job"; promove também o ambiente.
+  promote_resource_attributes:
+    - service.name
+    - service.instance.id
+    - deployment.environment
+
+storage:
+  tsdb:
+    out_of_order_time_window: 30m
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

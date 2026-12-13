@@ -15,6 +15,7 @@ namespace Previta.SecurityTests;
 public sealed class SecureApiFactory : WebApplicationFactory<Program>
 {
     public const string SecretInException = "BI-000000000LA042-segredo";
+    public const string SigningKey = "security-tests-signing-key-0123456789abcdef";
 
     public InMemoryLoggerProvider Logs { get; } = new();
 
@@ -22,6 +23,7 @@ public sealed class SecureApiFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Production");
         builder.UseSetting("ConnectionStrings:Previta", "Host=127.0.0.1;Port=1;Database=x;Username=x;Password=x;Timeout=1");
+        builder.UseSetting("Auth:Jwt:SigningKey", SigningKey);
         builder.ConfigureLogging(logging => logging.AddProvider(Logs));
         builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ThrowingEndpointFilter>());
     }

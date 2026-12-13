@@ -22,3 +22,5 @@ Formato MADR resumido. Origem: documento *PREVITA — Descoberta e Arquitectura 
 | [ADR-016](0016-convencoes-de-api.md) | Convenções de API e erros | Proposto |
 | [ADR-017](0017-facturacao-por-estados.md) | Facturação por estados, sem preços | Aceite (dono do produto, 11/12/2026) |
 | [ADR-018](0018-gateway-de-notificacoes.md) | Gateway de notificações externo atrás de uma porta | Proposto |
+| [ADR-019](0019-contexto-de-tenant-e-rls.md) | Contexto de tenant por pedido e RLS por ligação | Proposto |
+| [ADR-020](0020-observabilidade-prometheus-grafana.md) | Métricas com Prometheus e Grafana | Aceite (dono do produto, 11/12/2026) |
