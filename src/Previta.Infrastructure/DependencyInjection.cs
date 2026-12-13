@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddSingleton<IOneTimeCodeFactory, OneTimeCodeFactory>();
         services.AddSingleton(configuration.GetSection(PasswordResetOptions.SectionName).Get<PasswordResetOptions>() ?? new PasswordResetOptions());
         services.AddScoped<PlatformAdminSeeder>();
+        services.AddTransient<Seeding.DemoDataSeeder>();
 
         services.AddEmail(configuration);
 

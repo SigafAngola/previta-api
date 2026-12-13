@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -5,6 +6,7 @@ using Previta.Application.Security;
 using Previta.Infrastructure;
 using Previta.Infrastructure.Identity;
 using Previta.Infrastructure.Persistence;
+using Previta.Infrastructure.Seeding;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -32,6 +34,18 @@ try
         builder.Configuration["Bootstrap:AdminEmail"],
         builder.Configuration["Bootstrap:AdminPassword"],
         cts.Token);
+
+    // Dados de demonstração para o frontend: só fora de Production e só quando pedido (Seed:DemoData=true).
+    if (builder.Configuration.GetValue<bool>("Seed:DemoData"))
+    {
+        if (builder.Environment.IsProduction())
+        {
+            throw new InvalidOperationException("Seed:DemoData não pode ser usado em Production.");
+        }
+
+        await host.Services.GetRequiredService<DemoDataSeeder>().SeedAsync(builder.Configuration["Seed:DemoPassword"], cts.Token);
+    }
+
     return 0;
 }
 #pragma warning disable CA1031 // O migrator tem de devolver código de saída em qualquer falha.
