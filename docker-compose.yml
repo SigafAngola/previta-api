@@ -52,6 +52,8 @@ services:
       Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-signing-key-change-me-0123456789abcdef}
       Features__SwaggerUi: "true"
       Observability__PrometheusOtlpEndpoint: http://prometheus:9090/api/v1/otlp/v1/metrics
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -65,6 +67,8 @@ services:
     environment:
       <<: *app-db
       DOTNET_ENVIRONMENT: Development
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     depends_on:
       migrator:
         condition: service_completed_successfully
