@@ -79,6 +79,17 @@ dotnet run --project src/Previta.Api --environment Development
 
 A API recusa arrancar sem `Auth:Jwt:SigningKey` (mínimo 32 bytes). Em Development existe uma chave só para desenvolvimento.
 
+## Notificações
+
+As notificações saem pelo gateway Provision (ADR-018). Por omissão estão desligadas (`Notifications:Provider=None`). Para ligar em desenvolvimento, sem pôr a chave em ficheiros do repositório:
+
+```bash
+dotnet user-secrets set "Notifications:Provider" "Provision" --project src/Previta.Api
+dotnet user-secrets set "Notifications:Provision:ApiKey" "<chave>" --project src/Previta.Api
+```
+
+A API e o Worker partilham estes segredos. Com Docker Compose ou em servidor, use as variáveis `Notifications__Provider=Provision` e `Notifications__Provision__ApiKey` (no Compose: `NOTIFICATIONS_PROVIDER` e `NOTIFICATIONS_PROVISION_API_KEY` no `.env`). Nenhuma notificação pode levar conteúdo clínico.
+
 ## Testes
 
 ```bash

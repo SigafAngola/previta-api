@@ -52,6 +52,8 @@ services:
       Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-signing-key-change-me-0123456789abcdef}
       Features__SwaggerUi: "true"
       Observability__PrometheusOtlpEndpoint: http://prometheus:9090/api/v1/otlp/v1/metrics
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -65,6 +67,8 @@ services:
     environment:
       <<: *app-db
       DOTNET_ENVIRONMENT: Development
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     depends_on:
       migrator:
         condition: service_completed_successfully
@@ -90,6 +94,12 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/previta-api.json
+      # Sem chamadas a grafana.com: não instala plugins em segundo plano nem envia estatísticas.
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
     volumes:
       - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
