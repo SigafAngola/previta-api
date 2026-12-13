@@ -100,6 +100,14 @@ public sealed class User : AggregateRoot
         PasswordHash = passwordHash;
     }
 
+    /// <summary>Nova password definida pelo próprio utilizador (recuperação): desbloqueia a conta.</summary>
+    public void ResetPassword(string passwordHash)
+    {
+        ChangePasswordHash(passwordHash);
+        FailedLoginCount = 0;
+        LockedUntil = null;
+    }
+
     public Result GrantPlatformRole(string role)
     {
         if (!Roles.Platform.ContainsKey(role))

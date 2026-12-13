@@ -24,3 +24,4 @@ Formato MADR resumido. Origem: documento *PREVITA — Descoberta e Arquitectura 
 | [ADR-019](0019-contexto-de-tenant-e-rls.md) | Contexto de tenant por pedido e RLS por ligação | Proposto |
 | [ADR-020](0020-observabilidade-prometheus-grafana.md) | Métricas com Prometheus e Grafana | Aceite (dono do produto, 11/12/2026) |
 | [ADR-021](0021-suporte-por-tickets.md) | Área de suporte por tickets | Proposto |
+| [ADR-022](0022-recuperacao-de-password-por-otp.md) | Recuperação de password por código OTP enviado por email | Aceite (dono do produto, 13/12/2026) |

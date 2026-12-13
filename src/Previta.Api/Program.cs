@@ -25,6 +25,7 @@ builder.Services.AddPrevitaOpenApi();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddEmailDispatcher();
 builder.Services.AddPrevitaAuthentication(builder.Configuration);
 builder.Services.AddPrevitaRateLimiting(builder.Configuration);
 

@@ -56,8 +56,9 @@ Ordem: `postgres` fica saudável, `migrator` aplica as migrations e cria o prime
 | Health | http://localhost:8080/health/live e /health/ready |
 | Prometheus | http://localhost:9090 |
 | Grafana (dashboard PREVITA API) | http://localhost:3000 |
+| Mailpit (emails de desenvolvimento) | http://localhost:8025 |
 
-Passwords, chave JWT e administrador inicial vêm de um ficheiro `.env` (ver `.env.example`). Os valores por omissão do Compose são só para desenvolvimento.
+Passwords, chave JWT, administrador inicial e SMTP vêm de um ficheiro `.env` (ver `.env.example`). Sem `SMTP_HOST`, os emails (ex.: código de recuperação de password) ficam no Mailpit; ver [`docs/fases/recuperacao-password.md`](docs/fases/recuperacao-password.md). Os valores por omissão do Compose são só para desenvolvimento.
 
 ### Primeiros passos na API
 

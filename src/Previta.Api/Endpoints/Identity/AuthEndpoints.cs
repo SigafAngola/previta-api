@@ -51,8 +51,37 @@ internal static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        var password = group.MapGroup("/password").AllowAnonymous().RequireRateLimiting(RateLimitingSetup.PasswordResetPolicy);
+
+        password.MapPost("/forgot", ForgotPasswordAsync)
+            .WithSummary("Passo 1 da recuperação: envia um código de 6 algarismos para o email, se tiver conta. Responde sempre 202.")
+            .Produces<PasswordResetRequested>(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        password.MapPost("/verify-code", VerifyResetCodeAsync)
+            .WithSummary("Passo 2: confirma o código recebido por email e devolve um token de redefinição (15 min, uso único).")
+            .Produces<PasswordResetToken>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        password.MapPost("/reset", ResetPasswordAsync)
+            .WithSummary("Passo 3: grava a nova password com o token de redefinição. Termina todas as sessões do utilizador.")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
+
         return group;
     }
+
+    private static async Task<IResult> ForgotPasswordAsync(ForgotPasswordRequest request, PasswordResetHandlers handler, CancellationToken ct) =>
+        (await handler.RequestAsync(new RequestPasswordResetCommand(request.Email), ct)).ToHttp(r => Results.Accepted(value: r));
+
+    private static async Task<IResult> VerifyResetCodeAsync(VerifyResetCodeRequest request, PasswordResetHandlers handler, CancellationToken ct) =>
+        (await handler.VerifyCodeAsync(new VerifyPasswordResetCodeCommand(request.Email, request.Code), ct)).ToHttp(Results.Ok);
+
+    private static async Task<IResult> ResetPasswordAsync(ResetPasswordRequest request, PasswordResetHandlers handler, CancellationToken ct) =>
+        (await handler.ResetAsync(new ResetPasswordCommand(request.ResetToken, request.NewPassword), ct)).ToHttp(_ => Results.NoContent());
 
     private static async Task<IResult> LoginAsync(LoginRequest request, LoginHandler handler, HttpContext http, CancellationToken ct)
     {
@@ -82,3 +111,9 @@ internal static class AuthEndpoints
 internal sealed record LoginRequest(string? Email, string? Password);
 
 internal sealed record RefreshRequest(string? RefreshToken);
+
+internal sealed record ForgotPasswordRequest(string? Email);
+
+internal sealed record VerifyResetCodeRequest(string? Email, string? Code);
+
+internal sealed record ResetPasswordRequest(string? ResetToken, string? NewPassword);

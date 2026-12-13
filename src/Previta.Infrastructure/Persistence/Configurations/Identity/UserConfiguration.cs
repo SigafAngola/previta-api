@@ -72,3 +72,19 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
         builder.HasIndex(t => t.TokenHash).IsUnique();
     }
 }
+
+internal sealed class PasswordResetChallengeConfiguration : IEntityTypeConfiguration<PasswordResetChallenge>
+{
+    public void Configure(EntityTypeBuilder<PasswordResetChallenge> builder)
+    {
+        builder.ToTable("password_reset_challenges", Schemas.Identity);
+        builder.HasKey(c => c.Id);
+        builder.Property(c => c.Id).ValueGeneratedNever();
+        builder.Property(c => c.CodeHash).HasMaxLength(32).IsRequired();
+        builder.Property(c => c.ResetTokenHash).HasMaxLength(32);
+        builder.HasIndex(c => c.ResetTokenHash).IsUnique().HasFilter("reset_token_hash IS NOT NULL");
+        builder.HasIndex(c => new { c.UserId, c.IssuedAt });
+        builder.HasOne<User>().WithMany().HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Restrict);
+        builder.ConfigureAuditing();
+    }
+}

@@ -121,3 +121,23 @@ internal sealed class SessionRepository(PrevitaDbContext db) : ISessionRepositor
 
     public void Add(Session session) => db.Sessions.Add(session);
 }
+
+internal sealed class PasswordResetRepository(PrevitaDbContext db) : IPasswordResetRepository
+{
+    public async Task<IReadOnlyList<PasswordResetChallenge>> ListOpenForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        await db.PasswordResetChallenges
+            .Where(c => c.UserId == userId && c.ConsumedAt == null && c.InvalidatedAt == null)
+            .ToListAsync(cancellationToken);
+
+    public Task<PasswordResetChallenge?> GetLatestForUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        db.PasswordResetChallenges
+            .Where(c => c.UserId == userId)
+            .OrderByDescending(c => c.IssuedAt)
+            .ThenByDescending(c => c.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<PasswordResetChallenge?> FindByResetTokenHashAsync(byte[] resetTokenHash, CancellationToken cancellationToken) =>
+        db.PasswordResetChallenges.FirstOrDefaultAsync(c => c.ResetTokenHash == resetTokenHash, cancellationToken);
+
+    public void Add(PasswordResetChallenge challenge) => db.PasswordResetChallenges.Add(challenge);
+}

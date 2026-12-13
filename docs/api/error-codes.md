@@ -12,11 +12,13 @@ Todas as respostas de erro são `application/problem+json` (RFC 9457) com `type`
 | `AUTH.INVALID_REFRESH_TOKEN` | 401 | Refresh token inválido, expirado, já usado ou de sessão revogada |
 | `AUTH.INVALID_TOKEN` | 401 | Access token sem `sub` ou `sid` válidos |
 | `AUTH.SESSION_REVOKED` | 401 | A sessão do access token foi terminada |
+| `AUTH.PASSWORD_RESET.INVALID_CODE` | 400 | Código de recuperação errado, expirado, já usado, com tentativas esgotadas ou email sem conta (resposta única) |
+| `AUTH.PASSWORD_RESET.INVALID_TOKEN` | 400 | Token de redefinição inválido, expirado ou já usado: recomeçar em `/auth/password/forgot` |
 | `AUTH.FORBIDDEN` | 403 | Autenticado mas sem permissão |
 | `TENANT.REQUIRED` | 403 | A operação exige tenant activo (use `X-Tenant-Id` com várias memberships) |
 | `TENANT.NOT_MEMBER` | 403 | `X-Tenant-Id` de um tenant onde o utilizador não tem membership activa |
 | `TENANT.INACTIVE` | 403 | O tenant está suspenso |
-| `REQUEST.RATE_LIMITED` | 429 | Demasiados pedidos de login ou refresh |
+| `REQUEST.RATE_LIMITED` | 429 | Demasiados pedidos de login, refresh ou recuperação de password |
 | `PAGING.INVALID_PAGE` | 400 | `page` menor que 1 |
 | `PAGING.INVALID_PAGE_SIZE` | 400 | `pageSize` fora de 1 a 100 |
 | `PAGING.INVALID_SORT` | 400 | `sort` com campo fora da allow-list |
