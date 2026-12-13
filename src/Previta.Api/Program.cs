@@ -59,6 +59,7 @@ api.MapMemberEndpoints();
 api.MapCompanyEndpoints();
 api.MapSupportTicketEndpoints();
 api.MapTenantEndpoints();
+api.MapBillingEndpoints();
 
 await app.RunAsync();
 

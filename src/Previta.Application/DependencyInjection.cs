@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Previta.Application.Identity;
 using Previta.Application.Organization.Companies;
+using Previta.Application.Platform.Billing;
 using Previta.Application.Platform.Tenants;
 using Previta.Application.Security;
 using Previta.Application.Support.Tickets;
@@ -33,6 +34,7 @@ public static class DependencyInjection
     {
         services.AddScoped<CreateTenantHandler>();
         services.AddScoped<GetTenantHandler>();
+        services.AddScoped<BillingHandlers>();
         return services;
     }
 

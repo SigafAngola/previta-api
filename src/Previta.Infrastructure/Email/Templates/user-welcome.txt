@@ -1,0 +1,13 @@
+Bem-vindo(a) ao {{productName}}
+
+Olá, {{displayName}}.
+
+{{introText}}
+
+- Organização: {{tenantName}}
+- Email de acesso: {{email}}
+- Perfil: {{roles}}
+
+{{passwordText}}
+{{appLinkText}}
+Proteja o seu acesso. A equipa {{productName}} nunca lhe vai pedir a password nem códigos por telefone, email ou mensagem. Se não esperava este email, contacte o administrador da sua organização.

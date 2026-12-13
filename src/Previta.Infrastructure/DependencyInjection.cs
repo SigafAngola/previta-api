@@ -5,6 +5,8 @@ using Previta.Application.Auditing;
 using Previta.Application.Common;
 using Previta.Application.Identity;
 using Previta.Application.Organization.Companies;
+using Previta.Application.Platform.Billing;
+using Previta.Application.Platform.Onboarding;
 using Previta.Application.Platform.Tenants;
 using Previta.Application.Support.Tickets;
 using Previta.Infrastructure.Auditing;
@@ -57,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<IPasswordResetRepository, PasswordResetRepository>();
         services.AddScoped<ICompanyRepository, CompanyRepository>();
         services.AddScoped<ISupportTicketRepository, SupportTicketRepository>();
+        services.AddScoped<IBillingRepository, BillingRepository>();
 
         var auth = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
         services.AddSingleton(auth);
@@ -88,6 +91,7 @@ public static class DependencyInjection
         services.AddSingleton<EmailQueue>();
         services.AddSingleton<EmailTemplateRenderer>();
         services.AddSingleton<IIdentityEmails, IdentityEmails>();
+        services.AddSingleton<IWelcomeEmails, WelcomeEmails>();
         if (email.IsSmtpConfigured)
         {
             services.AddSingleton<IEmailTransport, SmtpEmailTransport>();

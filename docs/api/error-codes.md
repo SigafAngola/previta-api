@@ -34,6 +34,23 @@ Todas as respostas de erro são `application/problem+json` (RFC 9457) com `type`
 | `ORG.COMPANY.TAX_NUMBER_INVALID` | 400 | NIF fora do formato aceite |
 | `ORG.COMPANY.TAX_NUMBER_TAKEN` | 409 | NIF já registado neste tenant |
 | `ORG.COMPANY.NOT_FOUND` | 404 | Empresa inexistente, de outro tenant ou fora do âmbito |
+| `ORG.COMPANY.EMAIL_INVALID` | 400 | Email de contacto da empresa inválido |
+| `ORG.COMPANY.PHONE_INVALID` | 400 | Telefone em falta ou com caracteres inválidos |
+| `ORG.COMPANY.ADDRESS_INVALID` | 400 | Morada com mais de 300 caracteres |
+| `ORG.COMPANY.CONTACT_NAME_INVALID` | 400 | Responsável com mais de 150 caracteres |
+| `ORG.COMPANY.LOGO_REQUIRED` | 400 | Registo sem logotipo |
+| `ORG.COMPANY.LOGO_INVALID` | 400 | Logotipo que não é PNG, JPEG ou WebP, ou com mais de 1 MB |
+| `ORG.COMPANY.LOGO_NOT_FOUND` | 404 | Empresa sem logotipo |
+| `PLATFORM.BILLING.PRICING_NOT_CONFIGURED` | 422 | Ainda não há tabela de preços: não é possível registar empresas |
+| `PLATFORM.BILLING.ADHESION_FEE_INVALID` | 400 | Adesão anual não positiva ou com mais de 2 casas decimais |
+| `PLATFORM.BILLING.PRICE_PER_EMPLOYEE_INVALID` | 400 | Valor por colaborador negativo ou com mais de 2 casas decimais |
+| `PLATFORM.BILLING.NOTES_INVALID` | 400 | Notas da tabela de preços com mais de 500 caracteres |
+| `PLATFORM.BILLING.SUBSCRIPTION_NOT_FOUND` | 404 | Empresa sem adesão activa |
+| `PLATFORM.BILLING.SUBSCRIPTION_NOT_ACTIVE` | 422 | Adesão expirada ou anulada |
+| `PLATFORM.BILLING.EMPLOYEE_LIMIT_INVALID` | 400 | Limite de colaboradores fora de 1 a 1 000 000 |
+| `PLATFORM.BILLING.EXTENSION_PERIODS_INVALID` | 400 | Mensal fora de 1 a 12 meses ou semanal fora de 1 a 52 semanas |
+| `PLATFORM.BILLING.EXTENSION_BEYOND_PERIOD` | 422 | O acréscimo passaria do fim da adesão anual |
+| `PLATFORM.BILLING.EMPLOYEE_LIMIT_REACHED` | 422 | Registo de colaborador acima do limite contratado (Fase 4) |
 | `SUPPORT.TICKET.SUBJECT_INVALID` | 400 | Assunto vazio ou com mais de 200 caracteres |
 | `SUPPORT.TICKET.BODY_INVALID` | 400 | Mensagem vazia ou com mais de 10 000 caracteres |
 | `SUPPORT.TICKET.NOT_FOUND` | 404 | Ticket inexistente ou que o utilizador não pode ver |

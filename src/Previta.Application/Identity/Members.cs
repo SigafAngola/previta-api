@@ -2,6 +2,7 @@ using FluentValidation;
 using Previta.Application.Auditing;
 using Previta.Application.Common;
 using Previta.Application.Organization.Companies;
+using Previta.Application.Platform.Onboarding;
 using Previta.Application.Platform.Tenants;
 using Previta.Application.Security;
 using Previta.Domain.Identity;
@@ -43,6 +44,7 @@ public sealed class AddMemberHandler(
     IMembershipRepository memberships,
     ICompanyRepository companies,
     IPasswordHasher passwords,
+    IWelcomeEmails emails,
     IAuditWriter audit,
     IUnitOfWork unitOfWork)
 {
@@ -94,6 +96,7 @@ public sealed class AddMemberHandler(
         }
 
         var user = await users.GetByEmailAsync(email.Value, cancellationToken);
+        var isNewAccount = user is null;
         if (user is null)
         {
             // A password inicial só é usada se o utilizador ainda não existir; nunca altera a de uma conta existente.
@@ -128,6 +131,11 @@ public sealed class AddMemberHandler(
             cancellationToken);
 
         var m = membership.Value;
+
+        // A password inicial nunca vai no email: o administrador comunica-a por outro canal ou o utilizador
+        // usa "Esqueci-me da password".
+        await emails.SendUserWelcomeAsync(new UserWelcomeEmail(user.Email.Value, user.DisplayName, tenant.Name, m.Roles, isNewAccount), cancellationToken);
+
         return UseCaseResult<MemberView>.Success(new MemberView(m.Id, user.Id, user.Email.Value, user.DisplayName, m.Roles, m.CompanyScope, m.Status.ToString()));
     }
 }

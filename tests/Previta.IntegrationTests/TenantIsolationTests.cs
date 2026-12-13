@@ -50,7 +50,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
         var env = await TwoTenants.CreateAsync(postgres);
         await using var _ = env.Factory;
 
-        var response = await env.AdminB.PostAsJsonAsync("/api/v1/companies", new { name = "Intrusa", taxNumber = "5000000009", tenantId = env.TenantA }, Ct);
+        var response = await env.AdminB.PostAsync("/api/v1/companies", Companies.Form("Intrusa", "5000000009", extra: new Dictionary<string, string> { ["tenantId"] = env.TenantA.ToString() }), Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var inA = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/companies", Ct);
@@ -67,7 +67,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
 
         await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5000000001");
         await TwoTenants.CreateCompanyAsync(env.AdminB, "Empresa", "5000000001");
-        var duplicate = await env.AdminA.PostAsJsonAsync("/api/v1/companies", new { name = "Outra", taxNumber = "5000000001" }, Ct);
+        var duplicate = await env.AdminA.PostAsync("/api/v1/companies", Companies.Form("Outra", "5000000001"), Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         Assert.Equal("ORG.COMPANY.TAX_NUMBER_TAKEN", await AuthTests.CodeAsync(duplicate));
@@ -93,7 +93,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
         Assert.Equal(1, inA.GetProperty("totalCount").GetInt64());
 
         // Em B é HR_MANAGER: lê, mas não cria empresas.
-        var createInB = await env.Factory.ClientWithToken(token, env.TenantB).PostAsJsonAsync("/api/v1/companies", new { name = "X", taxNumber = "5000000002" }, Ct);
+        var createInB = await env.Factory.ClientWithToken(token, env.TenantB).PostAsync("/api/v1/companies", Companies.Form("X", "5000000002"), Ct);
         Assert.Equal(HttpStatusCode.Forbidden, createInB.StatusCode);
     }
 

@@ -58,5 +58,10 @@ internal sealed class CompanyRepository(PrevitaDbContext db) : ICompanyRepositor
         return found == distinct.Count;
     }
 
+    public Task<CompanyLogo?> GetLogoAsync(Guid companyId, CancellationToken cancellationToken) =>
+        db.CompanyLogos.AsNoTracking().FirstOrDefaultAsync(l => l.CompanyId == companyId, cancellationToken);
+
     public void Add(Company company) => db.Companies.Add(company);
+
+    public void AddLogo(CompanyLogo logo) => db.CompanyLogos.Add(logo);
 }
