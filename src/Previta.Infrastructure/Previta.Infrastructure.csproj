@@ -17,6 +17,11 @@
     <!-- Gateway de notificações (ADR-018): IHttpClientFactory e options ligadas à configuração. -->
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
+    <PackageReference Include="MailKit" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Previta.IntegrationTests" />

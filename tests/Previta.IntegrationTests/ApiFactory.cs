@@ -3,7 +3,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Previta.Application.Identity;
 using Previta.Application.Security;
@@ -17,7 +19,7 @@ namespace Previta.IntegrationTests;
 /// API real em memória ligada a uma base PostgreSQL vazia. As migrations e o seed do administrador correm com o
 /// utilizador de administração (como o job previta-migrator); a API usa o utilizador da aplicação.
 /// </summary>
-public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 1000) : WebApplicationFactory<Program>
+public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 1000, string resendCooldown = "00:00:00") : WebApplicationFactory<Program>
 {
     public const string AdminEmail = "admin@previta.test";
     public const string AdminPassword = "Admin-Password-123!";
@@ -25,12 +27,18 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
 
     public TestDatabase Database => database;
 
+    /// <summary>Emails de identidade "enviados" pela API (substitui a fila e o SMTP).</summary>
+    public CapturingIdentityEmails Emails { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Previta", database.AppConnectionString);
         builder.UseSetting("Auth:Jwt:SigningKey", "integration-tests-signing-key-0123456789abcdef");
         builder.UseSetting("RateLimiting:AuthPermitPerMinute", authPermitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("RateLimiting:PasswordResetPermitPerMinute", authPermitPerMinute.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        builder.UseSetting("Auth:PasswordReset:ResendCooldown", resendCooldown);
+        builder.ConfigureTestServices(services => services.AddSingleton<IIdentityEmails>(Emails));
     }
 
     public async Task MigrateAsync()
@@ -89,5 +97,27 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
         });
         member.EnsureSuccessStatusCode();
         return tenantId;
+    }
+}
+
+public sealed class CapturingIdentityEmails : IIdentityEmails
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<PasswordResetCodeEmail> _codes = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<PasswordChangedEmail> _changed = new();
+
+    public IReadOnlyList<PasswordResetCodeEmail> Codes => [.. _codes];
+
+    public IReadOnlyList<PasswordChangedEmail> Changed => [.. _changed];
+
+    public Task SendPasswordResetCodeAsync(PasswordResetCodeEmail email, CancellationToken cancellationToken)
+    {
+        _codes.Enqueue(email);
+        return Task.CompletedTask;
+    }
+
+    public Task SendPasswordChangedAsync(PasswordChangedEmail email, CancellationToken cancellationToken)
+    {
+        _changed.Enqueue(email);
+        return Task.CompletedTask;
     }
 }

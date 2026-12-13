@@ -25,8 +25,10 @@ builder.Services.AddPrevitaOpenApi();
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddEmailDispatcher();
 builder.Services.AddPrevitaAuthentication(builder.Configuration);
 builder.Services.AddPrevitaRateLimiting(builder.Configuration);
+builder.Services.AddPrevitaCors(builder.Configuration, builder.Environment);
 
 builder.Services.AddHealthChecks()
     .AddInfrastructureHealthChecks(HealthEndpoints.ReadyTag);
@@ -38,6 +40,9 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UsePrevitaRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// CORS antes da autenticação: o preflight (OPTIONS) não leva token.
+app.UseCors();
 
 app.UseAuthentication();
 app.UseMiddleware<TenantContextMiddleware>();

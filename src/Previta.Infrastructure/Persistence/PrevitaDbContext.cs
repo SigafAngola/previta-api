@@ -28,6 +28,8 @@ public sealed class PrevitaDbContext(DbContextOptions<PrevitaDbContext> options,
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PasswordResetChallenge> PasswordResetChallenges => Set<PasswordResetChallenge>();
+
     public DbSet<Company> Companies => Set<Company>();
 
     public DbSet<SupportTicket> SupportTickets => Set<SupportTicket>();

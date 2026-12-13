@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<GetMeHandler>();
         services.AddScoped<AddMemberHandler>();
         services.AddScoped<ListMembersHandler>();
+        services.AddScoped<PasswordResetHandlers>();
         return services;
     }
 

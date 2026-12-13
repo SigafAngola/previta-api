@@ -31,4 +31,11 @@ public static class IdentityErrors
 
     public static readonly Error PasswordTooWeak =
         Error.Validation("IDENTITY.USER.PASSWORD_WEAK", "A password tem de ter pelo menos 12 caracteres.");
+
+    // Código errado, expirado, já usado ou email sem conta: a mesma resposta, para não revelar se a conta existe.
+    public static readonly Error InvalidResetCode =
+        Error.Validation("AUTH.PASSWORD_RESET.INVALID_CODE", "O código é inválido ou expirou. Peça um código novo.");
+
+    public static readonly Error InvalidResetToken =
+        Error.Validation("AUTH.PASSWORD_RESET.INVALID_TOKEN", "O pedido de redefinição é inválido ou expirou. Comece de novo.");
 }

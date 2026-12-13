@@ -7,6 +7,8 @@ internal static class RateLimitingSetup
 {
     public const string AuthPolicy = "auth";
 
+    public const string PasswordResetPolicy = "password-reset";
+
     /// <summary>
     /// Limite por IP nos endpoints de autenticação (login e refresh), contra força bruta.
     /// Configurável em <c>RateLimiting:AuthPermitPerMinute</c>. Por trás de um proxy, configure ForwardedHeaders.
@@ -14,12 +16,18 @@ internal static class RateLimitingSetup
     public static IServiceCollection AddPrevitaRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         var permit = configuration.GetValue("RateLimiting:AuthPermitPerMinute", 10);
+        var resetPermit = configuration.GetValue("RateLimiting:PasswordResetPermitPerMinute", 5);
 
         services.AddRateLimiter(options =>
         {
             options.AddPolicy(AuthPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
                 http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = permit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+            // Recuperação de password: limite próprio, mais apertado (envia emails e aceita códigos curtos).
+            options.AddPolicy(PasswordResetPolicy, http => RateLimitPartition.GetFixedWindowLimiter(
+                http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = resetPermit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 
             options.OnRejected = async (ctx, ct) =>
             {

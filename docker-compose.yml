@@ -36,6 +36,9 @@ services:
       ConnectionStrings__Previta: Host=postgres;Port=5432;Database=previta;Username=previta;Password=${POSTGRES_PASSWORD:-previta_dev}
       Bootstrap__AdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-admin@previta.local}
       Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:-Altere-esta-password-1}
+      # Dados de demonstração (2 tenants, empresas, utilizadores *@demo.previta.local, tickets). Só em desenvolvimento.
+      Seed__DemoData: ${SEED_DEMO_DATA:-true}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-Demo-Previta-2026}
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,7 +54,19 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:-dev-only-signing-key-change-me-0123456789abcdef}
       Features__SwaggerUi: "true"
+      # Origens do frontend, separadas por vírgula (ex.: https://app.previta.ao,http://localhost:5173).
+      Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-http://localhost:3001,http://localhost:4200,http://localhost:5173,http://localhost:8081}
       Observability__PrometheusOtlpEndpoint: http://prometheus:9090/api/v1/otlp/v1/metrics
+      # Email (recuperação de password). Sem SMTP_HOST no .env, os emails vão para o Mailpit (http://localhost:8025).
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-nao-responder@previta.local}
+      Email__FromName: ${EMAIL_FROM_NAME:-PREVITA}
+      Email__AppUrl: ${APP_URL:-}
+      Email__SupportEmail: ${SUPPORT_EMAIL:-}
+      Email__Smtp__Host: ${SMTP_HOST:-mailpit}
+      Email__Smtp__Port: ${SMTP_PORT:-1025}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
+      Email__Smtp__Security: ${SMTP_SECURITY:-Auto}
       Notifications__Provider: ${NOTIFICATIONS_PROVIDER:-None}
       Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY:-}
     ports:
@@ -59,6 +74,15 @@ services:
     depends_on:
       migrator:
         condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+
+  # Caixa de correio de desenvolvimento: apanha os emails da API e os alertas do Grafana, sem os entregar. Interface em :8025.
+  mailpit:
+    image: axllent/mailpit:v1.35
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
 
   worker:
     build:
@@ -105,10 +129,11 @@ services:
       # Alertas por email. Em desenvolvimento vão para o Mailpit (http://localhost:8025).
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-alertas@previta.local}
       GF_SMTP_ENABLED: "true"
-      GF_SMTP_HOST: ${SMTP_HOST:-mailpit:1025}
-      GF_SMTP_USER: ${SMTP_USER:-}
+      # Mesmo servidor SMTP da API (SMTP_* no .env); sem SMTP_HOST vai para o Mailpit.
+      GF_SMTP_HOST: ${SMTP_HOST:-mailpit}:${SMTP_PORT:-1025}
+      GF_SMTP_USER: ${SMTP_USERNAME:-}
       GF_SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      GF_SMTP_FROM_ADDRESS: ${SMTP_FROM:-alertas@previta.local}
+      GF_SMTP_FROM_ADDRESS: ${ALERT_EMAIL_FROM:-alertas@previta.local}
       GF_SMTP_FROM_NAME: PREVITA Alertas
       GF_SMTP_STARTTLS_POLICY: ${SMTP_STARTTLS_POLICY:-NoStartTLS}
     volumes:
@@ -120,12 +145,6 @@ services:
     depends_on:
       - prometheus
       - mailpit
-
-  # Caixa de correio de desenvolvimento: recebe os emails de alerta sem os enviar para fora.
-  mailpit:
-    image: axllent/mailpit:v1.27
-    ports:
-      - "127.0.0.1:8025:8025"
 
 volumes:
   pgdata:
