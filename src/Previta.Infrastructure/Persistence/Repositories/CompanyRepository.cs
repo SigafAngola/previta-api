@@ -1,7 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Previta.Application.Common;
-using Previta.Application.Organization.Companies;
+using Previta.Application.Organization.Companies.Ports;
 using Previta.Domain.Organization.Companies;
 
 namespace Previta.Infrastructure.Persistence.Repositories;
@@ -41,13 +41,13 @@ internal sealed class CompanyRepository(PrevitaDbContext db) : ICompanyRepositor
         if (query.Page.Search is { } search)
         {
             var pattern = QueryableExtensions.ContainsPattern(search);
-            companies = companies.Where(c => EF.Functions.ILike(c.Name, pattern) || EF.Functions.ILike(c.TaxNumber, pattern));
+            companies = companies.Where(c => EF.Functions.ILike(c.Name, pattern) || EF.Functions.ILike((string)(object)c.TaxNumber, pattern));
         }
 
         return companies.OrderBySpec(query.Page.Sort, SortFields, c => c.Id).ToPagedAsync(query.Page, cancellationToken);
     }
 
-    public Task<bool> TaxNumberExistsAsync(string taxNumber, CancellationToken cancellationToken) =>
+    public Task<bool> TaxNumberExistsAsync(TaxNumber taxNumber, CancellationToken cancellationToken) =>
         db.Companies.AnyAsync(c => c.TaxNumber == taxNumber, cancellationToken);
 
     public async Task<bool> AllExistInCurrentTenantAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)

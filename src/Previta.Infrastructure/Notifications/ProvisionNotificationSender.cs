@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
-using Previta.Application.Notifications;
+using Previta.Application.Notifications.Ports;
 using Previta.Domain.Common;
 
 namespace Previta.Infrastructure.Notifications;

@@ -25,6 +25,409 @@ namespace Previta.Infrastructure.Persistence.Migrations
             modelBuilder.HasSequence("ticket_numbers", "support")
                 .StartsAt(1000L);
 
+            modelBuilder.Entity("Previta.Domain.Billing.License", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("HasProof")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("has_proof");
+
+                    b.Property<string>("ProofExceptionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("proof_exception_reason");
+
+                    b.Property<long>("ProofLength")
+                        .HasColumnType("bigint")
+                        .HasColumnName("proof_length");
+
+                    b.Property<string>("ProofName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("proof_name");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<DateTimeOffset?>("ReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reviewed_at");
+
+                    b.Property<Guid?>("ReviewedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reviewed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submitted_at");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("target");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateOnly?>("ValidFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_licenses");
+
+                    b.HasIndex("Status", "ValidUntil")
+                        .HasDatabaseName("ix_licenses_status_valid_until");
+
+                    b.HasIndex("TenantId", "Target", "TargetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_licenses_tenant_id_target_target_id")
+                        .HasFilter("\"status\" = 'Pending'");
+
+                    b.ToTable("licenses", "billing", t =>
+                        {
+                            t.HasCheckConstraint("ck_licenses_proof_exception_reason", "(has_proof AND proof_exception_reason IS NULL) OR (NOT has_proof AND proof_exception_reason IS NOT NULL AND length(proof_exception_reason) BETWEEN 10 AND 500)");
+
+                            t.HasCheckConstraint("ck_licenses_proof_length", "(has_proof AND proof_length > 0 AND proof_length <= 10485760) OR (NOT has_proof AND proof_length = 0)");
+
+                            t.HasCheckConstraint("ck_licenses_validity", "valid_from IS NULL OR valid_until IS NULL OR valid_until >= valid_from");
+                        });
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.ExamTypes.ExamType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("category");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_exam_types");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_exam_types_tenant_id_id");
+
+                    b.HasIndex("TenantId", "Status")
+                        .HasDatabaseName("ix_exam_types_tenant_id_status");
+
+                    b.ToTable("exam_types", "clinical");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Exams.ExamDocument", b =>
+                {
+                    b.Property<Guid>("ExamId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("exam_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid>("UploadedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by");
+
+                    b.HasKey("ExamId")
+                        .HasName("pk_exam_documents");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_exam_documents_tenant_id");
+
+                    b.ToTable("exam_documents", "clinical", t =>
+                        {
+                            t.HasCheckConstraint("ck_exam_documents_size", "octet_length(content) <= 10485760");
+                        });
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Exams.OccupationalExam", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("ActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("activity_at");
+
+                    b.Property<string>("Aptitude")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("aptitude");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancellation_reason");
+
+                    b.Property<string>("ClinicalNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("clinical_notes");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("ExaminedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("examined_by");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Recommendations")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("recommendations");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Restrictions")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("restrictions");
+
+                    b.Property<DateTimeOffset?>("ScheduledFor")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_for");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<DateOnly?>("ValidUntil")
+                        .HasColumnType("date")
+                        .HasColumnName("valid_until");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.Property<Guid>("WorkerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_exams");
+
+                    b.HasIndex("TenantId", "CompanyId")
+                        .HasDatabaseName("ix_exams_tenant_id_company_id");
+
+                    b.HasIndex("TenantId", "Status", "ScheduledFor")
+                        .HasDatabaseName("ix_exams_tenant_id_status_scheduled_for");
+
+                    b.HasIndex("TenantId", "WorkerId", "CompletedAt")
+                        .HasDatabaseName("ix_exams_tenant_id_worker_id_completed_at");
+
+                    b.ToTable("exams", "clinical");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Exams.SurveillanceDigest", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("week_start");
+
+                    b.Property<int>("Expired")
+                        .HasColumnType("integer")
+                        .HasColumnName("expired");
+
+                    b.Property<int>("Expiring")
+                        .HasColumnType("integer")
+                        .HasColumnName("expiring");
+
+                    b.Property<int>("NeverExamined")
+                        .HasColumnType("integer")
+                        .HasColumnName("never_examined");
+
+                    b.Property<DateTimeOffset>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("TenantId", "UserId", "WeekStart")
+                        .HasName("pk_surveillance_digests");
+
+                    b.ToTable("surveillance_digests", "clinical");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Staff.ClinicalProfessional", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("LicenseNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("license_number");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("Specialty")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("specialty");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TenantId", "UserId")
+                        .HasName("pk_clinical_professionals");
+
+                    b.HasIndex("TenantId", "LicenseNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_clinical_professionals_tenant_id_license_number");
+
+                    b.ToTable("clinical_professionals", "clinical");
+                });
+
             modelBuilder.Entity("Previta.Domain.Identity.Membership", b =>
                 {
                     b.Property<Guid>("Id")
@@ -297,8 +700,7 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasColumnName("password_hash");
 
                     b.Property<string>("PlatformRole")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                        .HasColumnType("text")
                         .HasColumnName("platform_role");
 
                     b.Property<string>("Status")
@@ -331,6 +733,12 @@ namespace Previta.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("ActiveWorkers")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("active_workers");
 
                     b.Property<string>("Address")
                         .IsRequired()
@@ -365,6 +773,10 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("has_logo");
+
+                    b.Property<int?>("MaxWorkers")
+                        .HasColumnType("integer")
+                        .HasColumnName("max_workers");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -415,7 +827,10 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_companies_tenant_id_tax_number");
 
-                    b.ToTable("companies", "org");
+                    b.ToTable("companies", "org", t =>
+                        {
+                            t.HasCheckConstraint("ck_companies_active_workers", "active_workers >= 0 AND (max_workers IS NULL OR active_workers <= max_workers)");
+                        });
                 });
 
             modelBuilder.Entity("Previta.Domain.Organization.Companies.CompanyLogo", b =>
@@ -450,6 +865,72 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_company_logos_size", "octet_length(content) <= 1048576");
                         });
+                });
+
+            modelBuilder.Entity("Previta.Domain.Organization.Workers.Worker", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("company_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DocumentNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("document_number");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("full_name");
+
+                    b.Property<string>("JobTitle")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("job_title");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_workers");
+
+                    b.HasAlternateKey("TenantId", "Id")
+                        .HasName("ak_workers_tenant_id_id");
+
+                    b.HasIndex("TenantId", "DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workers_tenant_id_document_number")
+                        .HasFilter("document_number IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "Status")
+                        .HasDatabaseName("ix_workers_tenant_id_company_id_status");
+
+                    b.ToTable("workers", "org");
                 });
 
             modelBuilder.Entity("Previta.Domain.Platform.Billing.BillingPrice", b =>
@@ -880,6 +1361,196 @@ namespace Previta.Infrastructure.Persistence.Migrations
                     b.ToTable("events", "audit");
                 });
 
+            modelBuilder.Entity("Previta.Infrastructure.Support.ErrorReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("message");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("path");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("reference");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_error_reports");
+
+                    b.HasIndex("Reference")
+                        .HasDatabaseName("ix_error_reports_reference");
+
+                    b.HasIndex("TenantId", "OccurredAt")
+                        .HasDatabaseName("ix_error_reports_tenant_id_occurred_at");
+
+                    b.HasIndex("UserId", "OccurredAt")
+                        .HasDatabaseName("ix_error_reports_user_id_occurred_at");
+
+                    b.ToTable("error_reports", "ops");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Billing.License", b =>
+                {
+                    b.HasOne("Previta.Domain.Platform.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_licenses_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.ExamTypes.ExamType", b =>
+                {
+                    b.HasOne("Previta.Domain.Platform.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exam_types_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Exams.ExamDocument", b =>
+                {
+                    b.HasOne("Previta.Domain.Clinical.Exams.OccupationalExam", null)
+                        .WithOne()
+                        .HasForeignKey("Previta.Domain.Clinical.Exams.ExamDocument", "ExamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_exam_documents_occupational_exams_exam_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Clinical.Exams.OccupationalExam", b =>
+                {
+                    b.HasOne("Previta.Domain.Organization.Companies.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exams_companies_tenant_id_company_id");
+
+                    b.HasOne("Previta.Domain.Organization.Workers.Worker", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "WorkerId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_exams_workers_tenant_id_worker_id");
+
+                    b.OwnsMany("Previta.Domain.Clinical.Exams.ExamItem", "Items", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("ExamId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("exam_id");
+
+                            b1.Property<Guid>("ExamTypeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("exam_type_id");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasMaxLength(120)
+                                .HasColumnType("character varying(120)")
+                                .HasColumnName("name");
+
+                            b1.Property<string>("Outcome")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)")
+                                .HasColumnName("outcome");
+
+                            b1.Property<DateTimeOffset?>("PerformedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("performed_at");
+
+                            b1.Property<Guid?>("RecordedBy")
+                                .HasColumnType("uuid")
+                                .HasColumnName("recorded_by");
+
+                            b1.Property<string>("Result")
+                                .HasMaxLength(2000)
+                                .HasColumnType("character varying(2000)")
+                                .HasColumnName("result");
+
+                            b1.Property<Guid>("TenantId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("tenant_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_exam_items");
+
+                            b1.HasIndex("ExamId")
+                                .HasDatabaseName("ix_exam_items_exam_id");
+
+                            b1.HasIndex("TenantId", "ExamTypeId")
+                                .HasDatabaseName("ix_exam_items_tenant_id_exam_type_id");
+
+                            b1.ToTable("exam_items", "clinical");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ExamId")
+                                .HasConstraintName("fk_exam_items_exams_exam_id");
+
+                            b1.HasOne("Previta.Domain.Clinical.ExamTypes.ExamType", null)
+                                .WithMany()
+                                .HasForeignKey("TenantId", "ExamTypeId")
+                                .HasPrincipalKey("TenantId", "Id")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_exam_items_exam_types_tenant_id_exam_type_id");
+                        });
+
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("Previta.Domain.Identity.Membership", b =>
                 {
                     b.HasOne("Previta.Domain.Platform.Tenants.Tenant", null)
@@ -946,6 +1617,17 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_company_logos_companies_tenant_id_company_id");
+                });
+
+            modelBuilder.Entity("Previta.Domain.Organization.Workers.Worker", b =>
+                {
+                    b.HasOne("Previta.Domain.Organization.Companies.Company", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "CompanyId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_workers_companies_tenant_id_company_id");
                 });
 
             modelBuilder.Entity("Previta.Domain.Platform.Billing.Subscription", b =>

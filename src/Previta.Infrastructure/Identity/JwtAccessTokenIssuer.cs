@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Previta.Application.Identity;
+using Previta.Application.Identity.Ports;
 using Previta.Domain.Identity;
 
 namespace Previta.Infrastructure.Identity;

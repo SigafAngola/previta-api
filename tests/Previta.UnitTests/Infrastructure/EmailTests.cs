@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Previta.Application.Identity;
+using Previta.Application.Identity.Ports;
 using Previta.Infrastructure.Email;
 using Previta.Infrastructure.Identity;
 

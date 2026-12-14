@@ -44,10 +44,20 @@ public sealed class CompanyRegistrationTests(PostgresFixture postgres)
         var kinds = subscription.GetProperty("charges").EnumerateArray().Select(c => c.GetProperty("kind").GetString()).ToList();
         Assert.Equal(["Adhesion", "Employees"], kinds);
 
+        // A empresa nasce inactiva: as boas-vindas só seguem quando a primeira licença a activa.
+        Assert.Empty(env.Factory.Welcome.Companies);
+        await TwoTenants.LicenseTestSupport.ActivateAsync(env.AdminA, $"/api/v1/billing/companies/{id}/licenses");
+
         var welcome = Assert.Single(env.Factory.Welcome.Companies);
         Assert.Equal("rh@sonangol.test", welcome.To);
         Assert.Equal(120, welcome.EmployeeLimit);
-        Assert.Equal(380_000m, welcome.TotalAmount);
+        var today = Previta.Domain.Billing.LicenseCalendar.Today(DateTimeOffset.UtcNow);
+        Assert.Equal(today, welcome.LicenseValidFrom);
+        Assert.Equal(today.AddYears(1), welcome.LicenseValidUntil);
+
+        // Uma renovação não repete as boas-vindas.
+        await TwoTenants.LicenseTestSupport.ActivateAsync(env.AdminA, $"/api/v1/billing/companies/{id}/licenses");
+        Assert.Single(env.Factory.Welcome.Companies);
     }
 
     [Fact]
@@ -238,7 +248,7 @@ public sealed class CompanyRegistrationTests(PostgresFixture postgres)
 
         var welcome = env.Factory.Welcome.Users.Single(u => u.To == "medico@a.test");
         Assert.True(welcome.IsNewAccount);
-        Assert.Equal("Tenant tenant-a", welcome.TenantName);
+        Assert.Equal("Tenant A", welcome.TenantName);
         Assert.Equal(["OCCUPATIONAL_DOCTOR"], welcome.Roles);
     }
 }

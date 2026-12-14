@@ -1,7 +1,9 @@
 using FluentValidation;
-using Previta.Application.Auditing;
+using Previta.Application.Abstractions.Auditing;
+using Previta.Application.Abstractions.Persistence;
 using Previta.Application.Common;
 using Previta.Application.Security;
+using Previta.Application.Support.Tickets.Ports;
 using Previta.Domain.Common;
 using Previta.Domain.Identity;
 using Previta.Domain.Support.Tickets;

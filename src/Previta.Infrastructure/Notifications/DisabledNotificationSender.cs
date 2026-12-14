@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging;
-using Previta.Application.Notifications;
+using Previta.Application.Notifications.Ports;
 using Previta.Domain.Common;
 
 namespace Previta.Infrastructure.Notifications;

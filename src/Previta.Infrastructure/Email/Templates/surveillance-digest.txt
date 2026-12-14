@@ -1,0 +1,13 @@
+Exames vencidos e a vencer
+
+Olá, {{displayName}}.
+
+Este é o resumo semanal da vigilância de saúde dos colaboradores das suas empresas em {{organizationName}}, a {{today}}. Um exame vencido já passou a data de validade; a vencer vence nos próximos 30 dias.
+
+{{summaryText}}
+{{companiesText}}
+{{expiredText}}
+{{expiringText}}
+Para os vencidos e os que vencem em breve, peça o exame periódico à clínica no {{productName}}.
+{{appLinkText}}
+Recebe este resumo à segunda-feira porque é responsável pelos recursos humanos destas empresas. Só leva a situação dos exames, nunca dados clínicos.

@@ -4,6 +4,9 @@ namespace Previta.Domain.Platform.Tenants;
 
 public static class TenantErrors
 {
+    public static readonly Error NameInvalid =
+        Error.Validation("PLATFORM.TENANT.NAME_INVALID", $"O nome é obrigatório e tem no máximo {Tenant.NameMaxLength} caracteres.");
+
     public static readonly Error NotFound =
         Error.NotFound("PLATFORM.TENANT.NOT_FOUND", "O tenant não existe.");
 

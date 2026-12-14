@@ -79,7 +79,7 @@ public sealed class SupportTicketTests(PostgresFixture postgres)
         var assigned = await env.AdminA.PutAsJsonAsync($"{Url}/{ids[0]}/assignee", new { assigneeUserId = me }, Ct);
         var assignedBody = await assigned.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal("InProgress", assignedBody.GetProperty("ticket").GetProperty("status").GetString());
-        Assert.Equal("Admin tenant-a", assignedBody.GetProperty("ticket").GetProperty("assigneeName").GetString());
+        Assert.Equal("Admin Tenant A", assignedBody.GetProperty("ticket").GetProperty("assigneeName").GetString());
 
         var page1 = await env.AdminA.GetFromJsonAsync<JsonElement>($"{Url}?pageSize=2&sort=number", Ct);
         Assert.Equal(5, page1.GetProperty("totalCount").GetInt64());
@@ -174,9 +174,9 @@ public sealed class SupportTicketTests(PostgresFixture postgres)
         var asA = await env.AdminA.GetFromJsonAsync<JsonElement>($"{Url}/{ticketA}", Ct);
         Assert.Equal("WaitingOnRequester", asA.GetProperty("ticket").GetProperty("status").GetString());
 
-        // A plataforma não abre tickets (não tem tenant activo).
+        // O administrador inicial também pertence à organização do operador: abre tickets nessa organização.
         var open = await env.PlatformAdmin.PostAsJsonAsync(Url, new { subject = "x", message = "y" }, Ct);
-        Assert.Equal("TENANT.REQUIRED", await AuthTests.CodeAsync(open));
+        Assert.Equal(HttpStatusCode.Created, open.StatusCode);
 
         await using var db = env.Factory.CreateAdminDbContext();
         var audited = await db.Database

@@ -13,13 +13,19 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Name).HasMaxLength(Company.NameMaxLength).IsRequired();
-        builder.Property(c => c.TaxNumber).HasMaxLength(Company.TaxNumberMaxLength).IsRequired();
+        builder.Property(c => c.TaxNumber)
+            .HasConversion(nif => nif.Value, value => TaxNumber.Create(value).Value)
+            .HasMaxLength(TaxNumber.MaxLength)
+            .IsRequired();
         builder.Property(c => c.Email).HasMaxLength(Domain.Identity.EmailAddress.MaxLength).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(c => c.Phone).HasMaxLength(Company.PhoneMaxLength).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(c => c.Address).HasMaxLength(Company.AddressMaxLength).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(c => c.ContactName).HasMaxLength(Company.ContactNameMaxLength).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(c => c.HasLogo).IsRequired().HasDefaultValue(false);
         builder.Property(c => c.Status).IsRequired();
+        builder.Property(c => c.MaxWorkers);
+        builder.Property(c => c.ActiveWorkers).IsRequired().HasDefaultValue(0);
+        builder.ToTable(t => t.HasCheckConstraint("ck_companies_active_workers", "active_workers >= 0 AND (max_workers IS NULL OR active_workers <= max_workers)"));
 
         // NIF único por tenant; (tenant_id, id) como chave alternativa para FKs compostas das tabelas filhas.
         builder.HasIndex(c => new { c.TenantId, c.TaxNumber }).IsUnique();

@@ -9,8 +9,8 @@ public enum MembershipStatus
 }
 
 /// <summary>
-/// Ligação de um utilizador a um tenant, com papéis e âmbito (ABAC). O RH de uma empresa cliente tem
-/// membership no tenant do prestador com <see cref="CompanyScope"/> limitado à sua empresa (ADR-004).
+/// Ligação de um utilizador a uma organização (tenant), com um papel e âmbito de empresas (ABAC, ADR-022):
+/// TENANT_ADMIN nunca tem âmbito (vê tudo), COMPANY_ADMIN tem sempre (só as suas empresas), os restantes podem ter ou não.
 /// </summary>
 public sealed class Membership : AggregateRoot, ITenantOwned
 {
@@ -51,23 +51,98 @@ public sealed class Membership : AggregateRoot, ITenantOwned
 
     public static Result<Membership> Create(Guid id, Guid tenantId, Guid userId, IEnumerable<string>? roles, IEnumerable<Guid>? companyScope)
     {
+        var roleList = NormalizeRoles(roles);
+        if (roleList.IsFailure)
+        {
+            return roleList.Error;
+        }
+
+        var scope = NormalizeScope(companyScope);
+        var scopeRule = CheckScope(roleList.Value, scope);
+        if (scopeRule.IsFailure)
+        {
+            return scopeRule.Error;
+        }
+
+        var membership = new Membership(id, tenantId, userId, roleList.Value, scope);
+        membership.Raise(new MembershipGranted(membership.Id, tenantId, userId, roleList.Value));
+        return membership;
+    }
+
+    public IReadOnlySet<string> Permissions() => Identity.Roles.PermissionsFor(Roles, Identity.Roles.Tenant);
+
+    /// <summary>Substitui papéis e âmbito de empresas. Uma membership revogada não muda.</summary>
+    public Result ChangeAccess(IEnumerable<string>? roles, IEnumerable<Guid>? companyScope)
+    {
+        if (!IsActive)
+        {
+            return Result.Failure(IdentityErrors.MembershipRevoked);
+        }
+
+        var roleList = NormalizeRoles(roles);
+        if (roleList.IsFailure)
+        {
+            return Result.Failure(roleList.Error);
+        }
+
+        var scope = NormalizeScope(companyScope);
+        var scopeRule = CheckScope(roleList.Value, scope);
+        if (scopeRule.IsFailure)
+        {
+            return scopeRule;
+        }
+
+        _roles = roleList.Value;
+        _companyScope = scope;
+        Raise(new MembershipAccessChanged(Id, TenantId, UserId, _roles));
+        return Result.Success();
+    }
+
+    /// <summary>Retira o acesso ao tenant. A conta do utilizador mantém-se (pode ter outros tenants).</summary>
+    public Result Revoke()
+    {
+        if (!IsActive)
+        {
+            return Result.Failure(IdentityErrors.MembershipRevoked);
+        }
+
+        Status = MembershipStatus.Revoked;
+        Raise(new MembershipRevoked(Id, TenantId, UserId));
+        return Result.Success();
+    }
+
+    private static Result<string[]> NormalizeRoles(IEnumerable<string>? roles)
+    {
         var roleList = roles?.Select(r => r.Trim().ToUpperInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray() ?? [];
         if (roleList.Length == 0)
         {
             return IdentityErrors.RolesRequired;
         }
 
-        // Só papéis de tenant: papéis de plataforma nunca entram por uma membership.
         if (roleList.Any(r => !Identity.Roles.Tenant.ContainsKey(r)))
         {
             return IdentityErrors.UnknownRole;
         }
 
-        var scope = companyScope?.Where(c => c != Guid.Empty).Distinct().ToArray() ?? [];
-        return new Membership(id, tenantId, userId, roleList, scope);
+        return roleList.Length > 1 ? IdentityErrors.SingleRole : roleList;
     }
 
-    public IReadOnlySet<string> Permissions() => Identity.Roles.PermissionsFor(Roles, Identity.Roles.Tenant);
+    /// <summary>TENANT_ADMIN vê todas as empresas (sem âmbito); COMPANY_ADMIN só existe associado a empresas concretas.</summary>
+    private static Result CheckScope(string[] roles, Guid[] scope)
+    {
+        if (roles.Contains(Identity.Roles.TenantAdmin, StringComparer.Ordinal) && scope.Length > 0)
+        {
+            return Result.Failure(IdentityErrors.AdminScopeNotAllowed);
+        }
 
-    public void Revoke() => Status = MembershipStatus.Revoked;
+        if (roles.Contains(Identity.Roles.CompanyAdmin, StringComparer.Ordinal) && scope.Length == 0)
+        {
+            return Result.Failure(IdentityErrors.ManagerScopeRequired);
+        }
+
+        return Result.Success();
+    }
+
+    private static Guid[] NormalizeScope(IEnumerable<Guid>? companyScope) =>
+        companyScope?.Where(c => c != Guid.Empty).Distinct().ToArray() ?? [];
 }

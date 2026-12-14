@@ -67,15 +67,16 @@ public sealed class PagingTests(PostgresFixture postgres)
     {
         var env = await TwoTenants.CreateAsync(postgres);
         await using var _ = env.Factory;
-        await TwoTenants.AddMemberAsync(env.AdminA, "medica@a.test", ["OCCUPATIONAL_DOCTOR"]);
-        await TwoTenants.AddMemberAsync(env.AdminA, "rh@a.test", ["HR_MANAGER"]);
+        var company = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5000000001");
+        await TwoTenants.AddMemberAsync(env.AdminA, "medica@a.test", ["EMPLOYEE"]);
+        await TwoTenants.AddMemberAsync(env.AdminA, "rh@a.test", ["HR_MANAGER"], [company]);
 
         var all = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/members?sort=email", Ct);
         Assert.Equal(3, all.GetProperty("totalCount").GetInt64());
         Assert.Equal("admin@a.test", all.GetProperty("items")[0].GetProperty("email").GetString());
 
-        var doctors = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/members?role=occupational_doctor", Ct);
-        Assert.Equal(1, doctors.GetProperty("totalCount").GetInt64());
+        var users = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/members?role=employee", Ct);
+        Assert.Equal(1, users.GetProperty("totalCount").GetInt64());
 
         var search = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/members?q=rh@", Ct);
         Assert.Equal(1, search.GetProperty("totalCount").GetInt64());

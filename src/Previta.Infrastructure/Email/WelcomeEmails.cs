@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Net;
-using Previta.Application.Platform.Onboarding;
+using Previta.Application.Platform.Onboarding.Ports;
 using Previta.Domain.Identity;
 
 namespace Previta.Infrastructure.Email;
@@ -8,7 +8,7 @@ namespace Previta.Infrastructure.Email;
 /// <summary>Emails de boas-vindas (empresa registada e utilizador), com o mesmo layout e fila dos emails de identidade.</summary>
 internal sealed class WelcomeEmails(EmailQueue queue, EmailTemplateRenderer renderer, EmailOptions options, TimeProvider clock) : IWelcomeEmails
 {
-    // Kwanza no formato angolano: 200 000,00 Kz (sem depender de dados de cultura: InvariantGlobalization).
+    // Números no formato angolano: 1 500 (sem depender de dados de cultura: InvariantGlobalization).
     private static readonly NumberFormatInfo Kwanza = new() { NumberGroupSeparator = " ", NumberDecimalSeparator = ",", NumberGroupSizes = [3] };
 
     private static readonly Dictionary<string, string> RoleNames = new(StringComparer.Ordinal)
@@ -29,24 +29,21 @@ internal sealed class WelcomeEmails(EmailQueue queue, EmailTemplateRenderer rend
     {
         ArgumentNullException.ThrowIfNull(email);
 
-        var subject = $"Bem-vinda ao {options.ProductName}: {email.CompanyName} está registada";
+        var subject = $"Bem-vinda, {email.CompanyName}: a licença está activa";
+        var limit = email.EmployeeLimit is { } value ? value.ToString("#,0", Kwanza) : "a definir";
         var (html, text) = renderer.Render(
             "company-welcome",
             subject,
-            $"Adesão válida até {Date(email.PeriodEnd)} para {email.EmployeeLimit} colaboradores.",
+            $"Licença activa de {Date(email.LicenseValidFrom)} a {Date(email.LicenseValidUntil)}.",
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["productName"] = options.ProductName,
                 ["companyName"] = email.CompanyName,
                 ["contactName"] = email.ContactName,
                 ["taxNumber"] = email.TaxNumber,
-                ["employeeLimit"] = email.EmployeeLimit.ToString("#,0", Kwanza),
-                ["periodStart"] = Date(email.PeriodStart),
-                ["periodEnd"] = Date(email.PeriodEnd),
-                ["adhesionFee"] = FormatMoney(email.AnnualAdhesionFee, email.Currency),
-                ["pricePerEmployee"] = FormatMoney(email.PricePerEmployee, email.Currency),
-                ["employeesAmount"] = FormatMoney(email.EmployeeLimit * email.PricePerEmployee, email.Currency),
-                ["totalAmount"] = FormatMoney(email.TotalAmount, email.Currency),
+                ["employeeLimit"] = limit,
+                ["licenseFrom"] = Date(email.LicenseValidFrom),
+                ["licenseUntil"] = Date(email.LicenseValidUntil),
                 ["buttonHtml"] = ButtonHtml("Entrar no " + options.ProductName),
                 ["appLinkText"] = AppLinkText(),
             },
@@ -61,7 +58,7 @@ internal sealed class WelcomeEmails(EmailQueue queue, EmailTemplateRenderer rend
         ArgumentNullException.ThrowIfNull(email);
 
         var subject = email.IsNewAccount
-            ? $"Bem-vindo(a) ao {options.ProductName}: a sua conta está pronta"
+            ? "Bem-vindo(a): a sua conta está pronta"
             : $"Tem acesso a {email.TenantName} no {options.ProductName}";
         var intro = email.IsNewAccount
             ? $"Foi criada a sua conta no {options.ProductName} para trabalhar com {email.TenantName}."
@@ -91,11 +88,6 @@ internal sealed class WelcomeEmails(EmailQueue queue, EmailTemplateRenderer rend
         queue.Enqueue(new EmailMessage(email.To, email.DisplayName, subject, html, text, "user_welcome"));
         return Task.CompletedTask;
     }
-
-    internal static string FormatMoney(decimal amount, string currency) =>
-        currency == "AOA"
-            ? amount.ToString("#,0.00", Kwanza) + " Kz"
-            : amount.ToString("#,0.00", Kwanza) + " " + currency;
 
     private static string Date(DateOnly date) => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
 

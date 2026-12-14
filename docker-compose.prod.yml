@@ -1,0 +1,116 @@
+# A aplicação: migrator (aplica as migrations e sai), API e worker. A infraestrutura (docker-compose.yml) tem de
+# estar a correr: estes serviços juntam-se à rede ${INFRA_NETWORK} e chegam à base em ${DB_HOST}:${DB_PORT}.
+#   Tudo de uma vez:   make run
+#   Só isto:           docker compose -f docker-compose.prod.yml up -d --build
+# Todos os valores vêm do .env (ver .env.example). Uma variável obrigatória em falta faz o compose falhar.
+name: previta-api
+
+# A API e o worker ligam-se com o utilizador da aplicação (sem superutilizador), para o RLS ser aplicado.
+x-app-db: &app-db
+  ConnectionStrings__Previta: Host=${DB_HOST:?defina DB_HOST};Port=${DB_PORT:?defina DB_PORT};Database=${DB_NAME:?defina DB_NAME};Username=${DB_APP_USER:?defina DB_APP_USER};Password=${DB_APP_PASSWORD:?defina DB_APP_PASSWORD}
+
+# Email: a API (boas-vindas, recuperação de password) e o worker (resumo semanal de exames ao RH).
+x-email: &email
+  Email__FromAddress: ${EMAIL_FROM_ADDRESS:-nao-responder@previta.ao}
+  Email__FromName: ${EMAIL_FROM_NAME:-PREVITA}
+  Email__AppUrl: ${APP_URL:-}
+  Email__SupportEmail: ${SUPPORT_EMAIL:-}
+  Email__Smtp__Host: ${SMTP_HOST:?defina SMTP_HOST}
+  Email__Smtp__Port: ${SMTP_PORT:?defina SMTP_PORT}
+  Email__Smtp__Username: ${SMTP_USER:-}
+  Email__Smtp__Password: ${SMTP_PASSWORD:-}
+  Email__Smtp__Security: ${SMTP_SECURITY:-Auto}
+
+# Sistema de ficheiros só de leitura, sem capacidades Linux e sem escalada de privilégios; logs com rotação.
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: ${LOG_MAX_SIZE:?defina LOG_MAX_SIZE}
+      max-file: ${LOG_MAX_FILE:?defina LOG_MAX_FILE}
+  networks: [infra]
+
+services:
+  # Aplica as migrations com o dono do schema e cria o administrador inicial, se ainda não existir. Depois termina.
+  migrator:
+    <<: *hardening
+    image: ${MIGRATOR_IMAGE:?defina MIGRATOR_IMAGE}
+    build:
+      context: .
+      target: migrator
+    restart: "no"
+    environment:
+      DOTNET_ENVIRONMENT: ${APP_ENVIRONMENT:?defina APP_ENVIRONMENT}
+      ConnectionStrings__Previta: Host=${DB_HOST};Port=${DB_PORT};Database=${DB_NAME};Username=${DB_OWNER_USER:?defina DB_OWNER_USER};Password=${DB_OWNER_PASSWORD:?defina DB_OWNER_PASSWORD}
+      Bootstrap__AdminEmail: ${BOOTSTRAP_ADMIN_EMAIL?declare BOOTSTRAP_ADMIN_EMAIL, mesmo vazio}
+      Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD?declare BOOTSTRAP_ADMIN_PASSWORD, mesmo vazio}
+      Bootstrap__OrganizationName: ${BOOTSTRAP_ORGANIZATION_NAME:-}
+      # Dados de demonstração (utilizadores *@demo.previta.local). Nunca em produção.
+      Seed__DemoData: ${SEED_DEMO_DATA:-false}
+      Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}
+
+  api:
+    <<: *hardening
+    image: ${API_IMAGE:?defina API_IMAGE}
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    environment:
+      # Base de dados e email (boas-vindas, recuperação de password). Em desenvolvimento, SMTP_HOST=mailpit e SMTP_PORT=1025.
+      <<: [*app-db, *email]
+      ASPNETCORE_ENVIRONMENT: ${APP_ENVIRONMENT}
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:?defina JWT_SIGNING_KEY}
+      Features__SwaggerUi: ${SWAGGER_UI:?defina SWAGGER_UI (true ou false)}
+      # Origens do frontend, separadas por vírgula (ex.: https://app.previta.ao,http://localhost:3001).
+      Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-}
+      Observability__PrometheusOtlpEndpoint: ${OTLP_METRICS_ENDPOINT?declare OTLP_METRICS_ENDPOINT, mesmo vazio}
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER:?defina NOTIFICATIONS_PROVIDER (None ou Provision)}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY?declare NOTIFICATIONS_PROVISION_API_KEY, mesmo vazio}
+      # Registo público de organizações (quem se regista fica TENANT_ADMIN). Desligado se não estiver definido.
+      Auth__PublicRegistrationEnabled: ${PUBLIC_REGISTRATION_ENABLED:-false}
+      # Comprovativos de pagamento das licenças (volume próprio: o resto do sistema de ficheiros é só de leitura).
+      Billing__ProofStoragePath: /var/lib/previta/payment-proofs
+    volumes:
+      - payment_proofs:/var/lib/previta/payment-proofs
+    ports:
+      - "${BIND_ADDRESS:?defina BIND_ADDRESS}:${API_HOST_PORT:?defina API_HOST_PORT}:8080"
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    networks:
+      infra:
+        # Nome estável na rede partilhada: o frontend (previta-web) chega à API em http://previta-api:8080.
+        aliases: [previta-api]
+
+  worker:
+    <<: *hardening
+    image: ${WORKER_IMAGE:-previta-worker:latest}
+    build:
+      context: .
+      target: worker
+    restart: unless-stopped
+    environment:
+      <<: [*app-db, *email]
+      DOTNET_ENVIRONMENT: ${APP_ENVIRONMENT}
+      # Resumo semanal de exames vencidos e a vencer ao RH (segunda-feira, 07:00 de Luanda).
+      SurveillanceDigest__Enabled: ${SURVEILLANCE_DIGEST_ENABLED:-true}
+      Notifications__Provider: ${NOTIFICATIONS_PROVIDER}
+      Notifications__Provision__ApiKey: ${NOTIFICATIONS_PROVISION_API_KEY}
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+
+networks:
+  infra:
+    external: true
+    name: ${INFRA_NETWORK:?defina INFRA_NETWORK}
+
+volumes:
+  payment_proofs:

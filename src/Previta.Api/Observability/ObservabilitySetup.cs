@@ -1,6 +1,7 @@
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Previta.Application.Messaging;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -39,7 +40,8 @@ internal static class ObservabilitySetup
                 tracing
                     .AddAspNetCoreInstrumentation(options => options.Filter = ctx => !ctx.Request.Path.StartsWithSegments("/health", StringComparison.Ordinal))
                     .AddHttpClientInstrumentation()
-                    .AddSource("Npgsql");
+                    .AddSource("Npgsql")
+                    .AddSource(ApplicationTelemetry.Name);
                 if (!string.IsNullOrWhiteSpace(otlpEndpoint))
                 {
                     tracing.AddOtlpExporter();
@@ -50,6 +52,7 @@ internal static class ObservabilitySetup
                 metrics
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
+                    .AddMeter(ApplicationTelemetry.Name)
                     .AddRuntimeInstrumentationIfAvailable();
                 if (!string.IsNullOrWhiteSpace(prometheusOtlp))
                 {

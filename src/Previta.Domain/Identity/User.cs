@@ -9,8 +9,7 @@ public enum UserStatus
 }
 
 /// <summary>
-/// Pessoa que se autentica na plataforma. Pode ter memberships em vários tenants.
-/// O papel de plataforma (equipa PREVITA) é separado das memberships e nunca dá acesso clínico.
+/// Pessoa que se autentica. Pode ter memberships em várias organizações; o acesso vem sempre de uma membership.
 /// </summary>
 public sealed class User : AggregateRoot
 {
@@ -40,6 +39,7 @@ public sealed class User : AggregateRoot
 
     public UserStatus Status { get; private set; }
 
+    /// <summary>Papel de plataforma (equipa PREVITA), separado das memberships; nunca dá acesso clínico.</summary>
     public string? PlatformRole { get; private set; }
 
     public int FailedLoginCount { get; private set; }
@@ -63,7 +63,9 @@ public sealed class User : AggregateRoot
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
-        return new User(id, emailResult.Value, name, passwordHash);
+        var user = new User(id, emailResult.Value, name, passwordHash);
+        user.Raise(new UserRegistered(user.Id));
+        return user;
     }
 
     public bool CanSignIn(DateTimeOffset now) =>
@@ -98,6 +100,7 @@ public sealed class User : AggregateRoot
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
         PasswordHash = passwordHash;
+        Raise(new UserPasswordChanged(Id));
     }
 
     /// <summary>Nova password definida pelo próprio utilizador (recuperação): desbloqueia a conta.</summary>

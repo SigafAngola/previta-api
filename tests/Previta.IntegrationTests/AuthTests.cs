@@ -11,7 +11,7 @@ public sealed class AuthTests(PostgresFixture postgres)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Login_devolve_tokens_e_me_mostra_permissoes_de_plataforma()
+    public async Task Login_devolve_tokens_e_me_mostra_o_admin_da_organizacao_inicial()
     {
         await using var factory = await CreateFactoryAsync();
         var tokens = await factory.LoginForTokensAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
@@ -21,8 +21,9 @@ public sealed class AuthTests(PostgresFixture postgres)
         Assert.InRange(expires - DateTimeOffset.UtcNow, TimeSpan.FromMinutes(9), TimeSpan.FromMinutes(11));
 
         var me = await factory.ClientWithToken(tokens.GetProperty("accessToken").GetString()!).GetFromJsonAsync<JsonElement>("/api/v1/auth/me", Ct);
-        Assert.Equal("PLATFORM_SUPER_ADMIN", me.GetProperty("platformRole").GetString());
-        Assert.Contains("platform.tenants.manage", me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.False(me.TryGetProperty("platformRole", out _));
+        Assert.Equal(["TENANT_ADMIN"], Assert.Single(me.GetProperty("memberships").EnumerateArray()).GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
+        Assert.Contains("org.organization.manage", me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
     }
 
     [Fact]
@@ -105,7 +106,12 @@ public sealed class AuthTests(PostgresFixture postgres)
         var two = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
 
         var sessions = await one.GetFromJsonAsync<JsonElement>("/api/v1/auth/sessions", Ct);
-        Assert.Equal(2, sessions.GetArrayLength());
+        Assert.Equal(2, sessions.GetProperty("totalCount").GetInt64());
+        Assert.Equal(2, sessions.GetProperty("items").GetArrayLength());
+        var firstSessionPage = await one.GetFromJsonAsync<JsonElement>("/api/v1/auth/sessions?pageSize=1", Ct);
+        Assert.Equal(2, firstSessionPage.GetProperty("totalCount").GetInt64());
+        Assert.Single(firstSessionPage.GetProperty("items").EnumerateArray());
+        Assert.True(firstSessionPage.GetProperty("hasNextPage").GetBoolean());
 
         Assert.Equal(HttpStatusCode.NoContent, (await one.PostAsync("/api/v1/auth/logout-all", null, Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await one.GetAsync("/api/v1/auth/me", Ct)).StatusCode);
@@ -118,7 +124,7 @@ public sealed class AuthTests(PostgresFixture postgres)
         var env = await TwoTenants.CreateAsync(postgres);
         await using var _ = env.Factory;
         var sessionsOfA = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/auth/sessions", Ct);
-        var sessionOfA = sessionsOfA[0].GetProperty("id").GetGuid();
+        var sessionOfA = sessionsOfA.GetProperty("items")[0].GetProperty("id").GetGuid();
 
         var response = await env.AdminB.DeleteAsync($"/api/v1/auth/sessions/{sessionOfA}", Ct);
 

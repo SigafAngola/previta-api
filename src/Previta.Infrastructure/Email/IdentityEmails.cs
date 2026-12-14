@@ -1,5 +1,5 @@
 using System.Globalization;
-using Previta.Application.Identity;
+using Previta.Application.Identity.Ports;
 
 namespace Previta.Infrastructure.Email;
 

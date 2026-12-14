@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Previta.Application.Security;
 using Previta.Infrastructure;
+using Previta.Infrastructure.Configuration;
 using Previta.Infrastructure.Identity;
 using Previta.Infrastructure.Persistence;
 using Previta.Infrastructure.Seeding;
@@ -13,6 +14,9 @@ using Serilog.Formatting.Compact;
 // Job one-shot: aplica as migrations, cria o primeiro administrador se configurado, e termina (ADR-015). Código de saída diferente de 0 bloqueia o deploy.
 // Content root = pasta do executável, para encontrar os appsettings também com "dotnet run" a partir da raiz.
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
+
+// Em Development, "dotnet run" usa os valores do .env da raiz (os mesmos do Docker Compose), com o dono do schema.
+builder.Configuration.AddPrevitaDotEnv(builder.Environment, DotEnvDatabaseLogin.SchemaOwner);
 
 builder.Services.AddSerilog((services, logger) => logger
     .ReadFrom.Configuration(builder.Configuration)
@@ -30,9 +34,10 @@ try
 {
     await using var scope = host.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().MigrateAsync(cts.Token);
-    await scope.ServiceProvider.GetRequiredService<PlatformAdminSeeder>().SeedAsync(
+    await scope.ServiceProvider.GetRequiredService<BootstrapSeeder>().SeedAsync(
         builder.Configuration["Bootstrap:AdminEmail"],
         builder.Configuration["Bootstrap:AdminPassword"],
+        builder.Configuration["Bootstrap:OrganizationName"],
         cts.Token);
 
     // Dados de demonstração para o frontend: só fora de Production e só quando pedido (Seed:DemoData=true).

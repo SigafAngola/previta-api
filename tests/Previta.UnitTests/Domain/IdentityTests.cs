@@ -34,12 +34,13 @@ public sealed class IdentityTests
     }
 
     [Fact]
-    public void Membership_normaliza_papeis_e_rejeita_papeis_de_plataforma()
+    public void Membership_normaliza_o_papel_e_rejeita_papeis_que_ja_nao_existem()
     {
-        var ok = Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), ["hr_manager", "HR_MANAGER", "nurse"], null);
-        Assert.Equal(["HR_MANAGER", "NURSE"], ok.Value.Roles);
+        var ok = Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), [" nurse", "NURSE"], null);
+        Assert.Equal(["NURSE"], ok.Value.Roles);
 
-        Assert.Equal(IdentityErrors.UnknownRole, Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), [Roles.PlatformSuperAdmin], null).Error);
+        Assert.Equal(IdentityErrors.UnknownRole, Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), ["PLATFORM_SUPER_ADMIN"], null).Error);
+        Assert.Equal(IdentityErrors.UnknownRole, Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), ["ADMIN"], null).Error);
         Assert.Equal(IdentityErrors.RolesRequired, Membership.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), [], null).Error);
     }
 
@@ -56,7 +57,7 @@ public sealed class IdentityTests
     }
 
     [Fact]
-    public void Papeis_do_documento_mestre_existem_no_catalogo()
+    public void Catalogo_tem_papeis_de_gestao_e_clinicos()
     {
         string[] expected =
         [
@@ -67,5 +68,21 @@ public sealed class IdentityTests
 
         // PLATFORM_SUPPORT só tem permissões sobre tickets de suporte, nunca sobre dados dos tenants.
         Assert.All(Roles.Platform[Roles.PlatformSupport], p => Assert.StartsWith("support.tickets.", p, StringComparison.Ordinal));
+
+        // Toda a permissão existente é dada a algum papel (de plataforma ou de tenant).
+        var granted = Roles.Tenant.Values.Concat(Roles.Platform.Values).SelectMany(p => p).ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(Permissions.All.Order(StringComparer.Ordinal), granted.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Dados_de_saude_so_para_a_equipa_clinica_e_aptidao_so_para_o_medico()
+    {
+        // ADR-025: o TENANT_ADMIN gere a organização mas não vê resultados nem notas clínicas.
+        var withRecords = Roles.Tenant.Where(r => r.Value.Contains(Permissions.ClinicalRecordsRead)).Select(r => r.Key).Order(StringComparer.Ordinal);
+        var withAptitude = Roles.Tenant.Where(r => r.Value.Contains(Permissions.ClinicalAptitudeIssue)).Select(r => r.Key);
+
+        Assert.Equal(["LABORATORY_TECHNICIAN", "NURSE", "OCCUPATIONAL_DOCTOR"], withRecords);
+        Assert.Equal(["OCCUPATIONAL_DOCTOR"], withAptitude);
+        Assert.Equal(Roles.Clinical.Order(StringComparer.Ordinal), withRecords);
     }
 }

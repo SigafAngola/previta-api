@@ -45,6 +45,7 @@ internal static class UseCaseResultExtensions
         ErrorType.Conflict => StatusCodes.Status409Conflict,
         ErrorType.Forbidden => StatusCodes.Status403Forbidden,
         ErrorType.Unprocessable => StatusCodes.Status422UnprocessableEntity,
+        ErrorType.PreconditionFailed => StatusCodes.Status412PreconditionFailed,
         ErrorType.Failure => StatusCodes.Status400BadRequest,
         _ => StatusCodes.Status500InternalServerError,
     };

@@ -1,16 +1,18 @@
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using Previta.Domain.Billing;
 
 namespace Previta.IntegrationTests;
 
 /// <summary>
-/// Cenário comum: plataforma com dois tenants (A e B), cada um com o seu TENANT_ADMIN.
+/// Cenário comum: duas organizações (A e B) registadas pelo endpoint público, cada uma com o seu ADMIN.
 /// </summary>
 public sealed class TwoTenants
 {
     public required ApiFactory Factory { get; init; }
-
-    public required HttpClient PlatformAdmin { get; init; }
 
     public required Guid TenantA { get; init; }
 
@@ -20,22 +22,26 @@ public sealed class TwoTenants
 
     public required HttpClient AdminB { get; init; }
 
+    /// <summary>Administrador inicial: PLATFORM_SUPER_ADMIN (e TENANT_ADMIN da organização inicial).</summary>
+    public required HttpClient PlatformAdmin { get; init; }
+
     public static async Task<TwoTenants> CreateAsync(PostgresFixture postgres)
     {
         var factory = new ApiFactory(await postgres.CreateEmptyDatabaseAsync());
         await factory.MigrateAsync();
+        var a = await factory.RegisterOrganizationAsync("Tenant A", "admin@a.test");
+        var b = await factory.RegisterOrganizationAsync("Tenant B", "admin@b.test");
+
+        // O administrador inicial é PLATFORM_SUPER_ADMIN (a tabela de preços já foi definida no registo).
         var platform = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
-        await Companies.SetPricingAsync(platform);
-        var a = await factory.CreateTenantWithAdminAsync(platform, "tenant-a", "admin@a.test");
-        var b = await factory.CreateTenantWithAdminAsync(platform, "tenant-b", "admin@b.test");
         return new TwoTenants
         {
             Factory = factory,
-            PlatformAdmin = platform,
             TenantA = a,
             TenantB = b,
             AdminA = await factory.LoginAsync("admin@a.test", ApiFactory.MemberPassword),
             AdminB = await factory.LoginAsync("admin@b.test", ApiFactory.MemberPassword),
+            PlatformAdmin = platform,
         };
     }
 
@@ -43,12 +49,45 @@ public sealed class TwoTenants
     {
         var response = await client.PostAsync("/api/v1/companies", Companies.Form(name, taxNumber, employeeLimit));
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+        await LicenseTestSupport.ActivateAsync(client, $"/api/v1/billing/companies/{id}/licenses");
+        return id;
     }
 
-    public static async Task AddMemberAsync(HttpClient tenantAdmin, string email, string[] roles, Guid[]? companyScope = null)
+    internal static class LicenseTestSupport
     {
-        var response = await tenantAdmin.PostAsJsonAsync("/api/v1/members", new
+        public static async Task ActivateAsync(HttpClient client, string collectionPath)
+        {
+            var proofBytes = Encoding.UTF8.GetBytes("%PDF-1.7\nintegration proof");
+            using var form = new MultipartFormDataContent();
+            using var proof = new ByteArrayContent(proofBytes);
+            form.Add(proof, "proof", "payment.pdf");
+
+            var submitted = await client.PostAsync(collectionPath, form, TestContext.Current.CancellationToken);
+            submitted.EnsureSuccessStatusCode();
+            var submittedBody = await submitted.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+            var licenseId = submittedBody.GetProperty("id").GetGuid();
+            var licensePath = $"{collectionPath}/{licenseId}";
+            var fetched = await client.GetAsync(licensePath, TestContext.Current.CancellationToken);
+            fetched.EnsureSuccessStatusCode();
+
+            using var approve = new HttpRequestMessage(HttpMethod.Post, $"{licensePath}/approve")
+            {
+                Content = JsonContent.Create(new
+                {
+                    validFrom = LicenseCalendar.Today(DateTimeOffset.UtcNow),
+                    validUntil = LicenseCalendar.Today(DateTimeOffset.UtcNow).AddYears(1),
+                }),
+            };
+            approve.Headers.IfMatch.Add(EntityTagHeaderValue.Parse(fetched.Headers.ETag!.Tag!));
+            var activated = await client.SendAsync(approve, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+        }
+    }
+
+    public static async Task<Guid> AddMemberAsync(HttpClient admin, string email, string[] roles, Guid[]? companyScope = null)
+    {
+        var response = await admin.PostAsJsonAsync("/api/v1/members", new
         {
             email,
             displayName = email,
@@ -57,6 +96,14 @@ public sealed class TwoTenants
             companyScope = companyScope ?? [],
         });
         response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("membershipId").GetGuid();
+    }
+
+    public static async Task<Guid> CreateWorkerAsync(HttpClient client, Guid companyId, string fullName, string? documentNumber = null)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/workers", new { companyId, fullName, documentNumber, jobTitle = "Operário" });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }
 }
 

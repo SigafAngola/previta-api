@@ -1,13 +1,19 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Previta.Application.Security;
+using Previta.Domain.Billing;
+using Previta.Domain.Clinical.Exams;
+using Previta.Domain.Clinical.ExamTypes;
+using Previta.Domain.Clinical.Staff;
 using Previta.Domain.Common;
 using Previta.Domain.Identity;
 using Previta.Domain.Organization.Companies;
+using Previta.Domain.Organization.Workers;
 using Previta.Domain.Platform.Billing;
 using Previta.Domain.Platform.Tenants;
 using Previta.Domain.Support.Tickets;
 using Previta.Infrastructure.Auditing;
+using Previta.Infrastructure.Support;
 
 namespace Previta.Infrastructure.Persistence;
 
@@ -40,8 +46,23 @@ public sealed class PrevitaDbContext(DbContextOptions<PrevitaDbContext> options,
     public DbSet<BillingPrice> BillingPrices => Set<BillingPrice>();
 
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<License> Licenses => Set<License>();
+
+    public DbSet<Worker> Workers => Set<Worker>();
+
+    public DbSet<ExamType> ExamTypes => Set<ExamType>();
+
+    public DbSet<OccupationalExam> OccupationalExams => Set<OccupationalExam>();
+
+    public DbSet<ExamDocument> ExamDocuments => Set<ExamDocument>();
+
+    public DbSet<SurveillanceDigest> SurveillanceDigests => Set<SurveillanceDigest>();
+
+    public DbSet<ClinicalProfessional> ClinicalProfessionals => Set<ClinicalProfessional>();
 
     internal DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+
+    internal DbSet<ErrorReport> ErrorReports => Set<ErrorReport>();
 
     /// <summary>Lido pelo EF Core em cada consulta (parâmetro do filtro global).</summary>
     public Guid? CurrentTenantId => tenantContext.TenantId;

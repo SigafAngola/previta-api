@@ -21,7 +21,7 @@
     <PackageReference Include="MailKit" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt" />
+    <EmbeddedResource Include="Email\Templates\*.html;Email\Templates\*.txt;Email\Templates\*.png;Seeding\Logos\*.png" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Previta.IntegrationTests" />
