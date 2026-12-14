@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Previta.Api.Http;
 
@@ -16,17 +17,31 @@ internal static class ProblemDetailsSetup
                 var http = ctx.HttpContext;
                 ctx.ProblemDetails.Instance = null;
                 ctx.ProblemDetails.Extensions.Remove("exception");
-                ctx.ProblemDetails.Extensions["traceId"] = Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+                var reference = Activity.Current?.TraceId.ToString() ?? http.TraceIdentifier;
+                ctx.ProblemDetails.Extensions["traceId"] = reference;
                 if (http.Items.TryGetValue(CorrelationIdMiddleware.ItemKey, out var correlationId))
                 {
                     ctx.ProblemDetails.Extensions["correlationId"] = correlationId;
                 }
 
                 ctx.ProblemDetails.Extensions.TryAdd("code", DefaultCode(ctx.ProblemDetails.Status));
+                http.Items[ErrorReportMiddleware.ProblemItemKey] = new ProblemSummary(
+                    reference,
+                    ctx.ProblemDetails.Extensions["code"] as string ?? DefaultCode(ctx.ProblemDetails.Status),
+                    Describe(ctx.ProblemDetails));
             });
 
         services.AddExceptionHandler<GlobalExceptionHandler>();
         return services;
+    }
+
+    /// <summary>A mensagem que o utilizador viu; nos erros de validação, também os campos (nunca os valores).</summary>
+    private static string Describe(ProblemDetails problem)
+    {
+        var message = problem.Detail ?? problem.Title ?? "Erro";
+        return problem is HttpValidationProblemDetails { Errors.Count: > 0 } validation
+            ? $"{message} Campos: {string.Join(", ", validation.Errors.Keys)}."
+            : message;
     }
 
     private static string DefaultCode(int? status) => status switch

@@ -5,14 +5,14 @@ namespace Previta.UnitTests.Domain;
 public sealed class TenantTests
 {
     [Fact]
-    public void Create_com_dados_validos_fica_activo_e_normaliza_o_codigo()
+    public void Create_com_dados_validos_fica_suspenso_ate_ter_licenca_e_normaliza_o_codigo()
     {
         var result = Tenant.Create(Guid.CreateVersion7(), "  Clínica Luanda  ", "Clinica-Luanda");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Clínica Luanda", result.Value.Name);
         Assert.Equal("clinica-luanda", result.Value.Code.Value);
-        Assert.Equal(TenantStatus.Active, result.Value.Status);
+        Assert.Equal(TenantStatus.Suspended, result.Value.Status);
     }
 
     [Theory]
@@ -45,6 +45,7 @@ public sealed class TenantTests
     public void Suspend_e_Reactivate_respeitam_o_estado()
     {
         var tenant = Tenant.Create(Guid.CreateVersion7(), "Clínica", "clinica").Value;
+        Assert.True(tenant.Reactivate().IsSuccess);
 
         Assert.True(tenant.Suspend().IsSuccess);
         Assert.Equal(TenantStatus.Suspended, tenant.Status);

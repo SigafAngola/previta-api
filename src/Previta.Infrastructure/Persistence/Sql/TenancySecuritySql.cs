@@ -37,6 +37,7 @@ internal static class TenancySecuritySql
         CREATE POLICY tenant_isolation ON org.companies
             USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)
             WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
+
         """;
 
     public const string Down = """

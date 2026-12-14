@@ -1,7 +1,7 @@
 namespace Previta.Domain.Common;
 
 /// <summary>
-/// Facto de domínio já ocorrido. Será publicado pela outbox transaccional (ADR-008).
+/// Facto de domínio já ocorrido, nomeado no passado (ex.: TenantRegistered). Imutável.
 /// </summary>
 public interface IDomainEvent
 {

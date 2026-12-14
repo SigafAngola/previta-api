@@ -4,7 +4,8 @@ using Microsoft.Extensions.Logging;
 namespace Previta.Infrastructure.Persistence;
 
 /// <summary>
-/// Aplica as migrations pendentes. Corre num job dedicado antes do deploy, nunca no arranque da API (ADR-015).
+/// Aplica as migrations pendentes. Corre no job dedicado antes do deploy (ADR-015) ou, se MIGRATE_ON_STARTUP=true,
+/// no arranque da API (<see cref="DatabaseStartup"/>).
 /// </summary>
 public sealed partial class DatabaseMigrator(PrevitaDbContext db, ILogger<DatabaseMigrator> logger)
 {

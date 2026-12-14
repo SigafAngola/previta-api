@@ -15,7 +15,14 @@ internal sealed class SmtpEmailTransport(EmailOptions options) : IEmailTransport
         mime.From.Add(new MailboxAddress(options.FromName, options.FromAddress));
         mime.To.Add(new MailboxAddress(message.ToName ?? string.Empty, message.To));
         mime.Subject = message.Subject;
-        mime.Body = new BodyBuilder { HtmlBody = message.HtmlBody, TextBody = message.TextBody }.ToMessageBody();
+        var body = new BodyBuilder { HtmlBody = message.HtmlBody, TextBody = message.TextBody };
+        if (EmailBrand.UsesLogo(message.HtmlBody))
+        {
+            var logo = body.LinkedResources.Add(EmailBrand.LogoFileName, EmailBrand.LogoPng, new ContentType("image", "png"));
+            logo.ContentId = EmailBrand.LogoContentId;
+        }
+
+        mime.Body = body.ToMessageBody();
 
         var smtp = options.Smtp;
         using var client = new SmtpClient { Timeout = (int)TimeSpan.FromSeconds(smtp.TimeoutSeconds).TotalMilliseconds };

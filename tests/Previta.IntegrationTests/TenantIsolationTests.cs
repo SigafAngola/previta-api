@@ -80,7 +80,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
         await using var _ = env.Factory;
         await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa A", "5000000001");
         await TwoTenants.AddMemberAsync(env.AdminA, "dupla@previta.test", ["TENANT_ADMIN"]);
-        await TwoTenants.AddMemberAsync(env.AdminB, "dupla@previta.test", ["HR_MANAGER"]);
+        await TwoTenants.AddMemberAsync(env.AdminB, "dupla@previta.test", ["OCCUPATIONAL_TECHNICIAN"]);
 
         var tokens = await env.Factory.LoginForTokensAsync("dupla@previta.test", ApiFactory.MemberPassword);
         var token = tokens.GetProperty("accessToken").GetString()!;
@@ -104,7 +104,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
         await using var _ = env.Factory;
         var mine = await TwoTenants.CreateCompanyAsync(env.AdminA, "Minha", "5000000001");
         var other = await TwoTenants.CreateCompanyAsync(env.AdminA, "Outra", "5000000002");
-        await TwoTenants.AddMemberAsync(env.AdminA, "rh@cliente.test", ["HR_MANAGER"], [mine]);
+        await TwoTenants.AddMemberAsync(env.AdminA, "rh@cliente.test", ["COMPANY_ADMIN"], [mine]);
         var hr = await env.Factory.LoginAsync("rh@cliente.test", ApiFactory.MemberPassword);
 
         var list = await hr.GetFromJsonAsync<JsonElement>("/api/v1/companies", Ct);
@@ -126,7 +126,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
             email = "rh@a.test",
             displayName = "RH",
             initialPassword = ApiFactory.MemberPassword,
-            roles = new[] { "HR_MANAGER" },
+            roles = new[] { "COMPANY_ADMIN" },
             companyScope = new[] { companyB },
         }, Ct);
 
@@ -138,37 +138,37 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
     {
         var env = await TwoTenants.CreateAsync(postgres);
         await using var _ = env.Factory;
-        await TwoTenants.AddMemberAsync(env.AdminA, "ca@a.test", ["COMPANY_ADMIN"]);
-        var companyAdmin = await env.Factory.LoginAsync("ca@a.test", ApiFactory.MemberPassword);
+        var company = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5000000001");
+        await TwoTenants.AddMemberAsync(env.AdminA, "user@a.test", ["OCCUPATIONAL_TECHNICIAN"]);
+        await TwoTenants.AddMemberAsync(env.AdminA, "gestor@a.test", ["COMPANY_ADMIN"], [company]);
+        var user = await env.Factory.LoginAsync("user@a.test", ApiFactory.MemberPassword);
+        var manager = await env.Factory.LoginAsync("gestor@a.test", ApiFactory.MemberPassword);
 
-        // COMPANY_ADMIN não gere membros.
-        var addMember = await companyAdmin.PostAsJsonAsync("/api/v1/members", new
-        {
-            email = "x@a.test",
-            displayName = "X",
-            initialPassword = ApiFactory.MemberPassword,
-            roles = new[] { "TENANT_ADMIN" },
-        }, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, addMember.StatusCode);
+        // USER não gere membros.
+        var byUser = await user.PostAsJsonAsync("/api/v1/members", NewMember("x@a.test", "OCCUPATIONAL_TECHNICIAN"), Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, byUser.StatusCode);
 
-        // TENANT_ADMIN não usa endpoints de plataforma nem atribui papéis de plataforma.
-        var platform = await env.AdminA.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "X", code = "xyz" }, Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, platform.StatusCode);
+        // MANAGER não cria administradores nem membros com acesso a todas as empresas.
+        var adminByManager = await manager.PostAsJsonAsync("/api/v1/members", NewMember("y@a.test", "TENANT_ADMIN"), Ct);
+        var unscopedByManager = await manager.PostAsJsonAsync("/api/v1/members", NewMember("z@a.test", "OCCUPATIONAL_TECHNICIAN"), Ct);
+        Assert.Equal("IDENTITY.MEMBERSHIP.SCOPE_OUTSIDE_OWN", await AuthTests.CodeAsync(adminByManager));
+        Assert.Equal("IDENTITY.MEMBERSHIP.SCOPE_OUTSIDE_OWN", await AuthTests.CodeAsync(unscopedByManager));
 
-        var platformRole = await env.AdminA.PostAsJsonAsync("/api/v1/members", new
-        {
-            email = "y@a.test",
-            displayName = "Y",
-            initialPassword = ApiFactory.MemberPassword,
-            roles = new[] { "PLATFORM_SUPER_ADMIN" },
-        }, Ct);
+        // Papéis de plataforma não se atribuem dentro de uma organização, e as rotas de plataforma exigem um papel de plataforma.
+        var platformRole = await env.AdminA.PostAsJsonAsync("/api/v1/members", NewMember("w@a.test", "PLATFORM_SUPER_ADMIN"), Ct);
         Assert.Equal(HttpStatusCode.BadRequest, platformRole.StatusCode);
         Assert.Equal("IDENTITY.MEMBERSHIP.UNKNOWN_ROLE", await AuthTests.CodeAsync(platformRole));
-
-        // O administrador de plataforma não vê dados de tenants (não tem membership).
-        var platformReadsCompanies = await env.PlatformAdmin.GetAsync("/api/v1/companies", Ct);
-        Assert.Equal(HttpStatusCode.Forbidden, platformReadsCompanies.StatusCode);
+        var platform = await env.AdminA.PostAsJsonAsync("/api/v1/platform/tenants", new { name = "X", code = "xyz" }, Ct);
+        Assert.Equal(HttpStatusCode.Forbidden, platform.StatusCode);
     }
+
+    private static object NewMember(string email, string role) => new
+    {
+        email,
+        displayName = email,
+        initialPassword = ApiFactory.MemberPassword,
+        roles = new[] { role },
+    };
 
     [Fact]
     public async Task Membro_existente_nao_tem_a_password_alterada_por_outro_tenant()
@@ -181,7 +181,7 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
             email = "admin@a.test",
             displayName = "Takeover",
             initialPassword = "Nova-Password-123!",
-            roles = new[] { "EMPLOYEE" },
+            roles = new[] { "OCCUPATIONAL_TECHNICIAN" },
         }, Ct);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
@@ -195,17 +195,21 @@ public sealed class TenantIsolationTests(PostgresFixture postgres)
     {
         var env = await TwoTenants.CreateAsync(postgres);
         await using var _ = env.Factory;
-        await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa A", "5000000001");
-        await TwoTenants.CreateCompanyAsync(env.AdminB, "Empresa B", "5000000002");
+        var companyA = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa A", "5000000001");
+        var companyB = await TwoTenants.CreateCompanyAsync(env.AdminB, "Empresa B", "5000000002");
+        await TwoTenants.CreateWorkerAsync(env.AdminA, companyA, "Trabalhador A");
+        await TwoTenants.CreateWorkerAsync(env.AdminB, companyB, "Trabalhador B");
 
         await using var connection = new NpgsqlConnection(env.Factory.Database.AppConnectionString);
         await connection.OpenAsync(Ct);
 
         Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM org.companies"));
+        Assert.Equal(0L, await ScalarAsync(connection, "SELECT count(*) FROM org.workers"));
 
         await ExecAsync(connection, $"SELECT set_config('app.tenant_id', '{env.TenantA}', false)");
         Assert.Equal(1L, await ScalarAsync(connection, "SELECT count(*) FROM org.companies"));
         Assert.Equal("5000000001", await ScalarAsync(connection, "SELECT tax_number FROM org.companies"));
+        Assert.Equal("Trabalhador A", await ScalarAsync(connection, "SELECT full_name FROM org.workers"));
 
         var insertIntoB = $"""
             INSERT INTO org.companies (id, tenant_id, name, tax_number, status, created_at, updated_at, version)

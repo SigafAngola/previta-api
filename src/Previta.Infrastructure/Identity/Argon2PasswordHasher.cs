@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Konscious.Security.Cryptography;
-using Previta.Application.Identity;
+using Previta.Application.Identity.Ports;
 
 namespace Previta.Infrastructure.Identity;
 

@@ -18,11 +18,13 @@ RUN dotnet restore src/Previta.Api/Previta.Api.csproj \
 COPY src/ src/
 RUN dotnet publish src/Previta.Api/Previta.Api.csproj -c Release --no-restore -o /out/api \
  && dotnet publish src/Previta.Worker/Previta.Worker.csproj -c Release --no-restore -o /out/worker \
- && dotnet publish src/Previta.Migrator/Previta.Migrator.csproj -c Release --no-restore -o /out/migrator
+ && dotnet publish src/Previta.Migrator/Previta.Migrator.csproj -c Release --no-restore -o /out/migrator \
+ && mkdir -p /out/payment-proofs
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-chiseled AS api
 WORKDIR /app
 COPY --from=build /out/api .
+COPY --from=build --chown=1654:1654 /out/payment-proofs /var/lib/previta/payment-proofs
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER app

@@ -1,30 +1,24 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.JsonWebTokens;
-using Previta.Application.Identity;
-using Previta.Application.Platform.Tenants;
-using Previta.Application.Security;
-using Previta.Domain.Identity;
-using Previta.Domain.Platform.Tenants;
+using Previta.Api.Http;
+using Previta.Application.Abstractions.Messaging;
+using Previta.Application.Identity.ResolveRequestContext;
+using Previta.Domain.Common;
 
 namespace Previta.Api.Security;
 
 /// <summary>
-/// Constrói o contexto do pedido a partir do token: verifica na base de dados que a sessão continua activa
-/// e o utilizador também, e escolhe o tenant activo. O header <c>X-Tenant-Id</c> só selecciona entre as
-/// memberships activas do próprio utilizador; um tenant forjado devolve 403.
+/// Adaptador de entrada do contexto do pedido: lê a identidade do token já validado e o header
+/// <c>X-Tenant-Id</c>, e delega no caso de uso <see cref="ResolveRequestContextCommand"/>, que confirma sessão,
+/// utilizador e membership na base de dados. Um tenant forjado devolve 403.
 /// </summary>
 internal sealed class TenantContextMiddleware(RequestDelegate next)
 {
     public const string TenantHeader = "X-Tenant-Id";
 
-    public async Task InvokeAsync(
-        HttpContext http,
-        RequestContext context,
-        ISessionRepository sessions,
-        IUserRepository users,
-        IMembershipRepository memberships,
-        ITenantRepository tenants,
-        TimeProvider clock)
+    private static readonly Error InvalidToken = new("AUTH.INVALID_TOKEN", "Token inválido.", ErrorType.Unauthorized);
+
+    public async Task InvokeAsync(HttpContext http, ISender sender)
     {
         if (http.User.Identity?.IsAuthenticated != true)
         {
@@ -32,78 +26,43 @@ internal sealed class TenantContextMiddleware(RequestDelegate next)
             return;
         }
 
-        var ct = http.RequestAborted;
         if (!Guid.TryParse(http.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var userId)
             || !Guid.TryParse(http.User.FindFirst(JwtRegisteredClaimNames.Sid)?.Value, out var sessionId))
         {
-            await WriteProblemAsync(http, StatusCodes.Status401Unauthorized, "AUTH.INVALID_TOKEN", "Token inválido.");
+            await WriteProblemAsync(http, InvalidToken);
             return;
         }
 
-        var now = clock.GetUtcNow();
-        var session = await sessions.GetAsync(sessionId, ct);
-        var user = session?.UserId == userId ? await users.GetByIdAsync(userId, ct) : null;
-        if (session is null || !session.IsActive(now) || user is null || user.Status != UserStatus.Active)
-        {
-            await WriteProblemAsync(http, StatusCodes.Status401Unauthorized, "AUTH.SESSION_REVOKED", "A sessão terminou. Inicie sessão novamente.");
-            return;
-        }
-
-        Membership? membership = null;
         var header = http.Request.Headers[TenantHeader].ToString();
-        if (!string.IsNullOrEmpty(header))
+        var path = http.Request.Path;
+        // Com o tenant suspenso continuam disponíveis: licenças (para o reactivar), a própria conta e as rotas da
+        // equipa PREVITA, que só exigem o papel de plataforma e nunca usam dados do tenant activo.
+        var allowSuspendedTenant = path.StartsWithSegments("/api/v1/billing", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/api/v1/platform", StringComparison.OrdinalIgnoreCase);
+        var result = await sender.SendAsync(new ResolveRequestContextCommand(
+            userId,
+            sessionId,
+            header,
+            allowSuspendedTenant), http.RequestAborted);
+        if (!result.IsSuccess)
         {
-            membership = Guid.TryParse(header, out var requestedTenant)
-                ? await memberships.GetActiveAsync(userId, requestedTenant, ct)
-                : null;
-            if (membership is null)
-            {
-                await WriteProblemAsync(http, StatusCodes.Status403Forbidden, "TENANT.NOT_MEMBER", "Não tem acesso a este tenant.");
-                return;
-            }
-        }
-        else
-        {
-            var all = await memberships.ListActiveForUserAsync(userId, ct);
-            if (all.Count == 1)
-            {
-                membership = all[0];
-            }
+            await WriteProblemAsync(http, result.Error!);
+            return;
         }
 
-        if (membership is not null)
-        {
-            var tenant = await tenants.GetByIdAsync(membership.TenantId, ct);
-            if (tenant is null || tenant.Status != TenantStatus.Active)
-            {
-                await WriteProblemAsync(http, StatusCodes.Status403Forbidden, "TENANT.INACTIVE", "O tenant não está activo.");
-                return;
-            }
-        }
-
-        var permissions = new HashSet<string>(StringComparer.Ordinal);
-        if (membership is not null)
-        {
-            permissions.UnionWith(membership.Permissions());
-        }
-
-        if (user.PlatformRole is { } platformRole)
-        {
-            permissions.UnionWith(Roles.PermissionsFor([platformRole], Roles.Platform));
-        }
-
-        context.Initialize(userId, sessionId, user.PlatformRole, membership?.TenantId, membership?.Id, permissions, membership?.CompanyScope ?? []);
         await next(http);
     }
 
-    private static async Task WriteProblemAsync(HttpContext http, int status, string code, string title)
+    private static async Task WriteProblemAsync(HttpContext http, Error error)
     {
+        var status = UseCaseResultExtensions.StatusFor(error.Type);
         http.Response.StatusCode = status;
         var problems = http.RequestServices.GetRequiredService<IProblemDetailsService>();
         await problems.WriteAsync(new ProblemDetailsContext
         {
             HttpContext = http,
-            ProblemDetails = new ProblemDetails { Status = status, Title = title, Extensions = { ["code"] = code } },
+            ProblemDetails = new ProblemDetails { Status = status, Title = error.Message, Extensions = { ["code"] = error.Code } },
         });
     }
 }

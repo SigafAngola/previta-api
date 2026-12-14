@@ -1,14 +1,17 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
-using Previta.Application.Auditing;
+using Previta.Application.Abstractions.Auditing;
+using Previta.Application.Support;
 using Previta.Infrastructure.Persistence;
 
 namespace Previta.Infrastructure.Auditing;
 
 /// <summary>
 /// Escreve o evento de auditoria de imediato com um INSERT directo, independente das alterações pendentes do caso de uso.
+/// Também anota o utilizador e a razão no <see cref="RequestSubject"/>, para que um erro sem sessão (ex.: login
+/// falhado) chegue ao suporte da organização certa.
 /// </summary>
-internal sealed class AuditWriter(PrevitaDbContext db, TimeProvider clock) : IAuditWriter
+internal sealed class AuditWriter(PrevitaDbContext db, TimeProvider clock, RequestSubject subject) : IAuditWriter
 {
     public async Task WriteAsync(AuditEntry entry, CancellationToken cancellationToken)
     {
@@ -18,6 +21,10 @@ internal sealed class AuditWriter(PrevitaDbContext db, TimeProvider clock) : IAu
         var now = clock.GetUtcNow();
         var traceId = Activity.Current?.TraceId.ToString();
         var reason = entry.Reason is { Length: > 300 } r ? r[..300] : entry.Reason;
+        if (entry.Outcome != AuditOutcomes.Success)
+        {
+            subject.Record(entry.ActorUserId, reason);
+        }
 
         await db.Database.ExecuteSqlInterpolatedAsync(
             $"""

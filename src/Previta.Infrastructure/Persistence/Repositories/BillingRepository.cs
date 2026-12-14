@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Previta.Application.Common;
 using Previta.Application.Platform.Billing;
+using Previta.Application.Platform.Billing.Ports;
 using Previta.Domain.Platform.Billing;
 
 namespace Previta.Infrastructure.Persistence.Repositories;

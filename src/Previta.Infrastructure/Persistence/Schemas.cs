@@ -14,6 +14,7 @@ public static class Schemas
     public const string Safety = "safety";
     public const string Compliance = "compliance";
     public const string Operations = "ops";
+    public const string Billing = "billing";
     public const string Documents = "docs";
     public const string Audit = "audit";
     public const string Support = "support";

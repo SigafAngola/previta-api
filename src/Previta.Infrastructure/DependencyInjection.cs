@@ -1,21 +1,38 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Previta.Application.Auditing;
-using Previta.Application.Common;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Previta.Application.Abstractions.Auditing;
+using Previta.Application.Abstractions.Messaging;
+using Previta.Application.Abstractions.Persistence;
+using Previta.Application.Billing.Ports;
+using Previta.Application.Clinical.Exams.Ports;
+using Previta.Application.Clinical.ExamTypes.Ports;
+using Previta.Application.Clinical.Staff.Ports;
+using Previta.Application.Clinical.Surveillance.Ports;
 using Previta.Application.Identity;
-using Previta.Application.Organization.Companies;
+using Previta.Application.Identity.Ports;
+using Previta.Application.Organization.Companies.Ports;
+using Previta.Application.Organization.Workers.Ports;
 using Previta.Application.Platform.Billing;
-using Previta.Application.Platform.Onboarding;
-using Previta.Application.Platform.Tenants;
+using Previta.Application.Platform.Billing.Ports;
+using Previta.Application.Platform.Onboarding.Ports;
+using Previta.Application.Platform.Tenants.Ports;
+using Previta.Application.Reports.Ports;
+using Previta.Application.Statistics.Ports;
+using Previta.Application.Support;
+using Previta.Application.Support.Ports;
 using Previta.Application.Support.Tickets;
+using Previta.Application.Support.Tickets.Ports;
 using Previta.Infrastructure.Auditing;
+using Previta.Infrastructure.Billing;
 using Previta.Infrastructure.Email;
 using Previta.Infrastructure.Identity;
 using Previta.Infrastructure.Notifications;
 using Previta.Infrastructure.Persistence;
 using Previta.Infrastructure.Persistence.Interceptors;
 using Previta.Infrastructure.Persistence.Repositories;
+using Previta.Infrastructure.Support;
 
 namespace Previta.Infrastructure;
 
@@ -49,10 +66,23 @@ public static class DependencyInjection
 
         services.AddScoped<DatabaseMigrator>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.TryAddScoped<IDomainEventPublisher, MissingDomainEventPublisher>();
         services.AddNotifications(configuration);
+        services.TryAddScoped<RequestSubject>();
         services.AddScoped<IAuditWriter, AuditWriter>();
+        services.AddScoped<IErrorReportWriter, ErrorReportWriter>();
+        services.AddScoped<IErrorReportRepository, ErrorReportRepository>();
+        services.AddScoped<IStatisticsReader, StatisticsReader>();
+        services.AddScoped<IClinicalReportReader, ClinicalReportReader>();
+        services.AddScoped<ISurveillanceReader, SurveillanceReader>();
+        services.AddScoped<ISurveillanceDigestStore, SurveillanceDigestStore>();
+        services.AddScoped<IClinicalStaffRepository, ClinicalStaffRepository>();
 
         services.AddScoped<ITenantRepository, TenantRepository>();
+        services.AddScoped<IWorkerRepository, WorkerRepository>();
+        services.AddScoped<IExamTypeRepository, ExamTypeRepository>();
+        services.AddScoped<IOccupationalExamRepository, OccupationalExamRepository>();
+        services.AddScoped<IExamDocumentRepository, ExamDocumentRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IMembershipRepository, MembershipRepository>();
         services.AddScoped<ISessionRepository, SessionRepository>();
@@ -60,6 +90,10 @@ public static class DependencyInjection
         services.AddScoped<ICompanyRepository, CompanyRepository>();
         services.AddScoped<ISupportTicketRepository, SupportTicketRepository>();
         services.AddScoped<IBillingRepository, BillingRepository>();
+        services.AddScoped<ILicenseRepository, LicenseRepository>();
+        services.AddSingleton<IPaymentProofStore>(_ =>
+            new FilePaymentProofStore(configuration["Billing:ProofStoragePath"]
+                ?? Path.Combine(AppContext.BaseDirectory, "payment-proofs")));
 
         var auth = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
         services.AddSingleton(auth);
@@ -67,8 +101,9 @@ public static class DependencyInjection
         services.AddSingleton<IRefreshTokenFactory, RefreshTokenFactory>();
         services.AddSingleton<IOneTimeCodeFactory, OneTimeCodeFactory>();
         services.AddSingleton(configuration.GetSection(PasswordResetOptions.SectionName).Get<PasswordResetOptions>() ?? new PasswordResetOptions());
-        services.AddScoped<PlatformAdminSeeder>();
         services.AddTransient<Seeding.DemoDataSeeder>();
+        services.TryAddSingleton<IAccessTokenIssuer, UnavailableAccessTokenIssuer>();
+        services.AddScoped<BootstrapSeeder>();
 
         services.AddEmail(configuration);
 
@@ -92,6 +127,7 @@ public static class DependencyInjection
         services.AddSingleton<EmailTemplateRenderer>();
         services.AddSingleton<IIdentityEmails, IdentityEmails>();
         services.AddSingleton<IWelcomeEmails, WelcomeEmails>();
+        services.AddSingleton<ISurveillanceDigestEmails, SurveillanceDigestEmails>();
         if (email.IsSmtpConfigured)
         {
             services.AddSingleton<IEmailTransport, SmtpEmailTransport>();
@@ -117,7 +153,7 @@ public static class DependencyInjection
     public static IServiceCollection AddAccessTokenIssuer(this IServiceCollection services, JwtOptions jwt)
     {
         services.AddSingleton(jwt);
-        services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
+        services.Replace(ServiceDescriptor.Singleton<IAccessTokenIssuer, JwtAccessTokenIssuer>());
         return services;
     }
 

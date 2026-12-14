@@ -1,8 +1,18 @@
 using System.ComponentModel;
 using Microsoft.AspNetCore.Mvc;
 using Previta.Api.Http;
+using Previta.Application.Abstractions.Messaging;
 using Previta.Application.Common;
 using Previta.Application.Organization.Companies;
+using Previta.Application.Organization.Companies.ActivateCompany;
+using Previta.Application.Organization.Companies.CreateCompany;
+using Previta.Application.Organization.Companies.DeactivateCompany;
+using Previta.Application.Organization.Companies.GetCompany;
+using Previta.Application.Organization.Companies.GetCompanyLogo;
+using Previta.Application.Organization.Companies.GetCompanySubscription;
+using Previta.Application.Organization.Companies.ListCompanies;
+using Previta.Application.Organization.Companies.RenameCompany;
+using Previta.Application.Organization.Companies.SetWorkerLimit;
 using Previta.Application.Platform.Billing;
 using Previta.Domain.Organization.Companies;
 
@@ -43,6 +53,35 @@ internal static class CompanyEndpoints
             .WithSummary("Adesão anual da empresa: limite de colaboradores, valores e cobranças. Só administradores do tenant.")
             .Produces<SubscriptionDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
+        group.MapPatch("/{id:guid}", RenameAsync)
+            .WithSummary("Muda o nome de uma empresa. Envie If-Match com o ETag para evitar sobrescrever alterações de outros.")
+            .Produces<CompanyDto>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        group.MapPut("/{id:guid}/worker-limit", SetWorkerLimitAsync)
+            .WithSummary("Define o máximo de trabalhadores activos da empresa (null = sem limite). Só administradores. Aceita If-Match.")
+            .Produces<CompanyDto>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
+        group.MapPost("/{id:guid}/deactivate", DeactivateAsync)
+            .WithSummary("Desactiva uma empresa (deixa de aceitar operações novas; o histórico mantém-se).")
+            .Produces<CompanyDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
+
+        group.MapPost("/{id:guid}/activate", ActivateAsync)
+            .WithSummary("Reactiva uma empresa desactivada.")
+            .Produces<CompanyDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed);
 
         return group;
     }
@@ -50,34 +89,48 @@ internal static class CompanyEndpoints
     private static async Task<IResult> ListAsync(
         [AsParameters] ListParameters list,
         [Description("Filtra por estado: Active ou Inactive.")] string? status,
-        CompanyHandlers handler,
+        ISender sender,
         CancellationToken ct) =>
-        (await handler.ListAsync(list.Page, list.PageSize, list.Sort, list.Q, status, ct)).ToHttp(Results.Ok);
+        (await sender.SendAsync(new ListCompaniesQuery(list.Page, list.PageSize, list.Sort, list.Q, status), ct)).ToHttp(Results.Ok);
 
-    private static async Task<IResult> CreateAsync([FromForm] CreateCompanyForm form, CompanyHandlers handler, CancellationToken ct)
+    private static async Task<IResult> CreateAsync([FromForm] CreateCompanyForm form, ISender sender, CancellationToken ct)
     {
         var logo = await FormFiles.ReadAsync(form.Logo, CompanyLogo.MaxBytes, ct);
         var command = new CreateCompanyCommand(form.Name, form.TaxNumber, form.Email, form.Phone, form.Address, form.ContactName, form.EmployeeLimit, logo);
-        return (await handler.CreateAsync(command, ct)).ToHttp(c => Results.Created($"/api/v1/companies/{c.Id}", c));
+        return (await sender.SendAsync(command, ct)).ToHttp(c => Results.Created($"/api/v1/companies/{c.Id}", c));
     }
 
-    private static async Task<IResult> GetAsync(Guid id, CompanyHandlers handler, HttpContext http, CancellationToken ct) =>
-        (await handler.GetAsync(id, ct)).ToHttp(c =>
-        {
-            http.Response.Headers.ETag = $"\"{c.Version}\"";
-            return Results.Ok(c);
-        });
+    private static async Task<IResult> GetAsync(Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new GetCompanyQuery(id), ct)).ToHttp(c => EntityTags.OkWithTag(http, c, c.Version));
 
-    private static async Task<IResult> GetLogoAsync(Guid id, CompanyHandlers handler, HttpContext http, CancellationToken ct) =>
-        (await handler.GetLogoAsync(id, ct)).ToHttp(logo =>
+    private static async Task<IResult> GetLogoAsync(Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new GetCompanyLogoQuery(id), ct)).ToHttp(logo =>
         {
             http.Response.Headers.CacheControl = "private, max-age=300";
             return Results.File(logo.Content, logo.ContentType);
         });
 
-    private static async Task<IResult> GetSubscriptionAsync(Guid id, CompanyHandlers handler, CancellationToken ct) =>
-        (await handler.GetSubscriptionAsync(id, ct)).ToHttp(Results.Ok);
+    private static async Task<IResult> GetSubscriptionAsync(Guid id, ISender sender, CancellationToken ct) =>
+        (await sender.SendAsync(new GetCompanySubscriptionQuery(id), ct)).ToHttp(Results.Ok);
+
+    private static async Task<IResult> RenameAsync(Guid id, RenameRequest request, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new RenameCompanyCommand(id, request.Name, EntityTags.ExpectedVersion(http.Request)), ct))
+            .ToHttp(c => EntityTags.OkWithTag(http, c, c.Version));
+
+    private static async Task<IResult> SetWorkerLimitAsync(Guid id, WorkerLimitRequest request, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new SetWorkerLimitCommand(id, request.MaxWorkers, EntityTags.ExpectedVersion(http.Request)), ct))
+            .ToHttp(c => EntityTags.OkWithTag(http, c, c.Version));
+
+    private static async Task<IResult> DeactivateAsync(Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new DeactivateCompanyCommand(id, EntityTags.ExpectedVersion(http.Request)), ct))
+            .ToHttp(c => EntityTags.OkWithTag(http, c, c.Version));
+
+    private static async Task<IResult> ActivateAsync(Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new ActivateCompanyCommand(id, EntityTags.ExpectedVersion(http.Request)), ct))
+            .ToHttp(c => EntityTags.OkWithTag(http, c, c.Version));
 }
+
+internal sealed record WorkerLimitRequest(int? MaxWorkers);
 
 /// <summary>Formulário de registo de empresa. Não tem TenantId: vem sempre do contexto autenticado.</summary>
 internal sealed class CreateCompanyForm

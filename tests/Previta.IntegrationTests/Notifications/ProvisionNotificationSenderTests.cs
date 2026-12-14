@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Previta.Application.Notifications;
+using Previta.Application.Notifications.Ports;
 using Previta.Domain.Common;
 using Previta.Infrastructure.Notifications;
 

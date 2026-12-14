@@ -77,6 +77,7 @@ public enum SessionRevocationReason
     RefreshTokenReuse,
     UserDisabled,
     PasswordReset,
+    PasswordChanged,
 }
 
 /// <summary>

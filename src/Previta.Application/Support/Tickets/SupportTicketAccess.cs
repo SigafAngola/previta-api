@@ -1,4 +1,5 @@
 using Previta.Application.Security;
+using Previta.Application.Support.Tickets.Ports;
 using Previta.Domain.Identity;
 using Previta.Domain.Support.Tickets;
 

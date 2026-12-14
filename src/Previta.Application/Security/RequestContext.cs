@@ -28,11 +28,11 @@ public sealed class RequestContext : ITenantContext
     public void Initialize(
         Guid userId,
         Guid sessionId,
-        string? platformRole,
         Guid? tenantId,
         Guid? membershipId,
         IReadOnlySet<string> permissions,
-        IReadOnlyList<Guid> companyScope)
+        IReadOnlyList<Guid> companyScope,
+        string? platformRole = null)
     {
         if (_initialized)
         {
@@ -42,10 +42,10 @@ public sealed class RequestContext : ITenantContext
         _initialized = true;
         UserId = userId;
         SessionId = sessionId;
-        PlatformRole = platformRole;
         TenantId = tenantId;
         MembershipId = membershipId;
         Permissions = permissions;
         CompanyScope = companyScope;
+        PlatformRole = platformRole;
     }
 }

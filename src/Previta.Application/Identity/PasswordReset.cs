@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
 using FluentValidation;
-using Previta.Application.Auditing;
+using Previta.Application.Abstractions.Auditing;
+using Previta.Application.Abstractions.Persistence;
 using Previta.Application.Common;
+using Previta.Application.Identity.Ports;
 using Previta.Domain.Identity;
 
 namespace Previta.Application.Identity;

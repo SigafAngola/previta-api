@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Previta.Application.Common;
 using Previta.Application.Support.Tickets;
+using Previta.Application.Support.Tickets.Ports;
 using Previta.Domain.Support.Tickets;
 
 namespace Previta.Infrastructure.Persistence.Repositories;

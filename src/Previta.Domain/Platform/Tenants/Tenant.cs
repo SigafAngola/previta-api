@@ -15,7 +15,7 @@ public sealed class Tenant : AggregateRoot
     {
         Name = name;
         Code = code;
-        Status = TenantStatus.Active;
+        Status = TenantStatus.Suspended;
     }
 
     // Construtor para materialização pelo ORM.
@@ -36,9 +36,7 @@ public sealed class Tenant : AggregateRoot
         var trimmedName = name?.Trim() ?? string.Empty;
         if (trimmedName.Length is 0 or > NameMaxLength)
         {
-            return Error.Validation(
-                "PLATFORM.TENANT.NAME_INVALID",
-                $"O nome é obrigatório e tem no máximo {NameMaxLength} caracteres.");
+            return TenantErrors.NameInvalid;
         }
 
         var codeResult = TenantCode.Create(code);
@@ -47,7 +45,22 @@ public sealed class Tenant : AggregateRoot
             return codeResult.Error;
         }
 
-        return new Tenant(id, trimmedName, codeResult.Value);
+        var tenant = new Tenant(id, trimmedName, codeResult.Value);
+        tenant.Raise(new TenantRegistered(tenant.Id, tenant.Code.Value));
+        return tenant;
+    }
+
+    /// <summary>Muda o nome de apresentação. O código é estável e nunca muda.</summary>
+    public Result Rename(string? name)
+    {
+        var trimmed = name?.Trim() ?? string.Empty;
+        if (trimmed.Length is 0 or > NameMaxLength)
+        {
+            return Result.Failure(TenantErrors.NameInvalid);
+        }
+
+        Name = trimmed;
+        return Result.Success();
     }
 
     /// <summary>
@@ -61,6 +74,7 @@ public sealed class Tenant : AggregateRoot
         }
 
         Status = TenantStatus.Suspended;
+        Raise(new TenantSuspended(Id));
         return Result.Success();
     }
 
@@ -72,6 +86,7 @@ public sealed class Tenant : AggregateRoot
         }
 
         Status = TenantStatus.Active;
+        Raise(new TenantReactivated(Id));
         return Result.Success();
     }
 }

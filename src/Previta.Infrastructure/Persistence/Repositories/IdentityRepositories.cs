@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Previta.Application.Common;
 using Previta.Application.Identity;
+using Previta.Application.Identity.ListSessions;
+using Previta.Application.Identity.Ports;
 using Previta.Domain.Identity;
 
 namespace Previta.Infrastructure.Persistence.Repositories;
@@ -32,6 +34,10 @@ internal sealed class MembershipRepository(PrevitaDbContext db) : IMembershipRep
         db.Memberships.IgnoreQueryFilters()
             .FirstOrDefaultAsync(m => m.UserId == userId && m.TenantId == tenantId && m.Status == MembershipStatus.Active, cancellationToken);
 
+    public Task<Membership?> GetInTenantAsync(Guid tenantId, Guid membershipId, CancellationToken cancellationToken) =>
+        db.Memberships.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(m => m.TenantId == tenantId && m.Id == membershipId, cancellationToken);
+
     public Task<bool> ExistsAsync(Guid userId, Guid tenantId, CancellationToken cancellationToken) =>
         db.Memberships.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.TenantId == tenantId, cancellationToken);
 
@@ -48,6 +54,14 @@ internal sealed class MembershipRepository(PrevitaDbContext db) : IMembershipRep
         if (query.Status is { } status)
         {
             rows = rows.Where(r => r.Membership.Status == status);
+        }
+
+        if (query.WithinScope is { Count: > 0 } within)
+        {
+            // Âmbito não vazio e contido no de quem pede (array <@ array no PostgreSQL).
+            var allowed = within.ToArray();
+            rows = rows.Where(r => EF.Property<Guid[]>(r.Membership, "_companyScope").Length > 0
+                && EF.Property<Guid[]>(r.Membership, "_companyScope").All(c => allowed.Contains(c)));
         }
 
         if (query.Role is { } role)
@@ -69,7 +83,7 @@ internal sealed class MembershipRepository(PrevitaDbContext db) : IMembershipRep
         };
 
         var page = await sorted.ThenBy(r => r.Id).ToPagedAsync(query.Page, cancellationToken);
-        return page.Map(r => new MemberView(r.Membership.Id, r.Membership.UserId, r.Email.Value, r.DisplayName, r.Membership.Roles, r.Membership.CompanyScope, r.Membership.Status.ToString()));
+        return page.Map(r => new MemberView(r.Membership.Id, r.Membership.UserId, r.Email.Value, r.DisplayName, r.Membership.Roles, r.Membership.CompanyScope, r.Membership.Status.ToString(), r.Membership.Version));
     }
 
     private sealed class MemberRow
@@ -98,6 +112,30 @@ internal sealed class SessionRepository(PrevitaDbContext db) : ISessionRepositor
             .Where(s => s.UserId == userId && s.RevokedAt == null && s.ExpiresAt > now)
             .OrderByDescending(s => s.LastUsedAt)
             .ToListAsync(cancellationToken);
+
+    public async Task<PagedResult<Session>> ListActiveForUserAsync(
+        Guid userId,
+        DateTimeOffset now,
+        PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var query = db.Sessions
+            .Where(s => s.UserId == userId && s.RevokedAt == null && s.ExpiresAt > now);
+        if (page.Search is { } search)
+        {
+            var pattern = QueryableExtensions.ContainsPattern(search);
+            query = query.Where(s => s.UserAgent != null && EF.Functions.ILike(s.UserAgent, pattern));
+        }
+
+        var fields = new Dictionary<string, System.Linq.Expressions.Expression<Func<Session, object?>>>(StringComparer.Ordinal)
+        {
+            [SessionSorting.StartedAt] = session => session.StartedAt,
+            [SessionSorting.LastUsedAt] = session => session.LastUsedAt,
+            [SessionSorting.ExpiresAt] = session => session.ExpiresAt,
+        };
+        var ordered = query.OrderBySpec(page.Sort, fields, session => session.Id);
+        return await ordered.ToPagedAsync(page, cancellationToken);
+    }
 
     public async Task<(RefreshToken Token, Session Session)?> FindByTokenHashAsync(byte[] tokenHash, CancellationToken cancellationToken)
     {

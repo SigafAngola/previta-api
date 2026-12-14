@@ -12,7 +12,7 @@ public interface ITenantContext
 
     Guid? SessionId { get; }
 
-    /// <summary>Tenant activo. Nulo fora de um tenant (ex.: endpoints de plataforma ou de sessão).</summary>
+    /// <summary>Tenant activo. Nulo fora de um tenant (ex.: endpoints da própria conta e sessões).</summary>
     Guid? TenantId { get; }
 
     Guid? MembershipId { get; }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Previta.Infrastructure.Persistence;
 
 namespace Previta.IntegrationTests;
 
@@ -16,6 +17,36 @@ public sealed class MigrationTests(PostgresFixture postgres)
 
         await using var db = factory.CreateAdminDbContext();
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Com_migrate_on_startup_a_api_prepara_uma_base_vazia_ao_arrancar()
+    {
+        await using var factory = new ApiFactory(await postgres.CreateEmptyDatabaseAsync());
+        factory.Settings[DatabaseStartup.MigrateOnStartupKey] = "true";
+        factory.Settings["ConnectionStrings:" + DatabaseStartup.MigrationsConnectionStringName] = factory.Database.AdminConnectionString;
+        factory.Settings["Bootstrap:AdminEmail"] = ApiFactory.AdminEmail;
+        factory.Settings["Bootstrap:AdminPassword"] = ApiFactory.AdminPassword;
+
+        // Sem MigrateAsync: é a própria API que aplica as migrations e cria o administrador.
+        var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
+        var me = await client.GetAsync("/api/v1/auth/me", TestContext.Current.CancellationToken);
+
+        Assert.True(me.IsSuccessStatusCode);
+        await using var db = factory.CreateAdminDbContext();
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Sem_migrate_on_startup_a_api_nao_mexe_no_schema()
+    {
+        await using var factory = new ApiFactory(await postgres.CreateEmptyDatabaseAsync());
+
+        using var client = factory.CreateClient();
+        await client.GetAsync("/health/live", TestContext.Current.CancellationToken);
+
+        await using var db = factory.CreateAdminDbContext();
+        Assert.Empty(await db.Database.GetAppliedMigrationsAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]

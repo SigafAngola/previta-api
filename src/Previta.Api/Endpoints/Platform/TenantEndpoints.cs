@@ -1,12 +1,16 @@
 using Previta.Api.Endpoints.Identity;
 using Previta.Api.Http;
+using Previta.Application.Abstractions.Messaging;
 using Previta.Application.Identity;
 using Previta.Application.Platform.Tenants;
+using Previta.Application.Platform.Tenants.AddTenantMember;
+using Previta.Application.Platform.Tenants.CreateTenant;
+using Previta.Application.Platform.Tenants.GetTenant;
 
 namespace Previta.Api.Endpoints.Platform;
 
 /// <summary>
-/// Endpoints de tenants. Só traduzem HTTP para casos de uso; não contêm regras de domínio.
+/// Endpoints de tenants da equipa PREVITA. Só traduzem HTTP para casos de uso; não contêm regras de domínio.
 /// </summary>
 internal static class TenantEndpoints
 {
@@ -16,14 +20,15 @@ internal static class TenantEndpoints
 
         group.MapPost("/", CreateAsync)
             .WithName("CreateTenant")
-            .WithSummary("Regista um tenant (organização contratante).")
+            .WithSummary("Regista um tenant (organização contratante). Só equipa PREVITA.")
             .Produces<TenantDto>(StatusCodes.Status201Created)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         group.MapGet("/{id:guid}", GetAsync)
             .WithName("GetTenant")
-            .WithSummary("Obtém um tenant pelo identificador.")
+            .WithSummary("Obtém um tenant pelo identificador. Só equipa PREVITA.")
             .Produces<TenantDto>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -37,31 +42,16 @@ internal static class TenantEndpoints
         return group;
     }
 
-    private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, AddMemberHandler handler, CancellationToken ct) =>
-        (await handler.HandleAsync(request.ToCommand(platformTenantId: id), ct)).ToHttp(m => Results.Created($"/api/v1/members/{m.MembershipId}", m));
+    private static async Task<IResult> CreateAsync(CreateTenantRequest request, ISender sender, CancellationToken ct) =>
+        (await sender.SendAsync(new CreateTenantCommand(request.Name, request.Code), ct))
+            .ToHttp(tenant => Results.Created($"/api/v1/platform/tenants/{tenant.Id}", tenant));
 
-    private static async Task<IResult> CreateAsync(
-        CreateTenantRequest request,
-        CreateTenantHandler handler,
-        CancellationToken cancellationToken)
-    {
-        var result = await handler.HandleAsync(new CreateTenantCommand(request.Name, request.Code), cancellationToken);
-        return result.ToHttp(tenant => Results.Created($"/api/v1/platform/tenants/{tenant.Id}", tenant));
-    }
+    private static async Task<IResult> GetAsync(Guid id, ISender sender, HttpContext http, CancellationToken ct) =>
+        (await sender.SendAsync(new GetTenantQuery(id), ct)).ToHttp(tenant => EntityTags.OkWithTag(http, tenant, tenant.Version));
 
-    private static async Task<IResult> GetAsync(
-        Guid id,
-        GetTenantHandler handler,
-        HttpContext http,
-        CancellationToken cancellationToken)
-    {
-        var result = await handler.HandleAsync(id, cancellationToken);
-        return result.ToHttp(tenant =>
-        {
-            http.Response.Headers.ETag = $"\"{tenant.Version}\"";
-            return Results.Ok(tenant);
-        });
-    }
+    private static async Task<IResult> AddMemberAsync(Guid id, AddMemberRequest request, ISender sender, CancellationToken ct) =>
+        (await sender.SendAsync(new AddTenantMemberCommand(id, request.Email, request.DisplayName, request.InitialPassword, request.Roles, request.CompanyScope), ct))
+            .ToHttp(m => Results.Created($"/api/v1/members/{m.MembershipId}", m));
 }
 
 internal sealed record CreateTenantRequest(string? Name, string? Code);

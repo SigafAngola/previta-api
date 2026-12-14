@@ -40,9 +40,15 @@ public sealed class ErrorDisclosureTests : IClassFixture<SecureApiFactory>
     }
 
     [Fact]
-    public async Task Endpoints_de_plataforma_exigem_autenticacao()
+    public async Task Endpoints_de_gestao_exigem_autenticacao()
     {
-        var response = await _factory.CreateClient().PostAsJsonAsync("/api/v1/platform/tenants", new { name = "X", code = "xyz" }, TestContext.Current.CancellationToken);
+        // O registo de empresas é multipart (logótipo): um pedido bem formado sem token recebe 401, não detalhes.
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent("X"), "name" },
+            { new StringContent("5000000001"), "taxNumber" },
+        };
+        var response = await _factory.CreateClient().PostAsync("/api/v1/companies", form, TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);

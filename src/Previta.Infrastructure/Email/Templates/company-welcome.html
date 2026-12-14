@@ -1,40 +1,27 @@
-<h1 style="margin:0 0 16px 0;font-size:22px;line-height:30px;font-weight:700;color:#0b4f4a;">Bem-vinda ao {{productName}}, {{companyName}}</h1>
+<h1 style="margin:0 0 16px 0;font-size:22px;line-height:30px;font-weight:700;color:#0b4f4a;">Bem-vinda, {{companyName}}</h1>
 <p style="margin:0 0 16px 0;">Olá, {{contactName}}.</p>
-<p style="margin:0 0 24px 0;">A empresa <strong>{{companyName}}</strong> foi registada no {{productName}}, o sistema de medicina e segurança no trabalho que vai acompanhar a saúde ocupacional dos seus colaboradores: exames, aptidões, prazos e documentos num só lugar.</p>
+<p style="margin:0 0 24px 0;">A licença da empresa <strong>{{companyName}}</strong> foi activada. A partir de agora pode usar o {{productName}}, o sistema de medicina e segurança no trabalho que acompanha a saúde ocupacional dos seus colaboradores: exames, aptidões, prazos e documentos num só lugar.</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e2e8e6;border-radius:10px;">
   <tr>
-    <td style="padding:20px 24px 8px 24px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#0f766e;">Dados do registo</td>
+    <td style="padding:20px 24px 8px 24px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#0f766e;">A sua licença</td>
   </tr>
   <tr>
     <td style="padding:0 24px 20px 24px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:22px;">
+        <tr><td style="padding:4px 0;color:#6b7280;">Empresa</td><td align="right" style="padding:4px 0;font-weight:600;">{{companyName}}</td></tr>
         <tr><td style="padding:4px 0;color:#6b7280;">NIF</td><td align="right" style="padding:4px 0;font-weight:600;">{{taxNumber}}</td></tr>
-        <tr><td style="padding:4px 0;color:#6b7280;">Colaboradores contratados</td><td align="right" style="padding:4px 0;font-weight:600;">{{employeeLimit}}</td></tr>
-        <tr><td style="padding:4px 0;color:#6b7280;">Adesão válida</td><td align="right" style="padding:4px 0;font-weight:600;">{{periodStart}} a {{periodEnd}}</td></tr>
+        <tr><td style="padding:4px 0;color:#6b7280;">Limite de colaboradores</td><td align="right" style="padding:4px 0;font-weight:600;">{{employeeLimit}}</td></tr>
+        <tr><td style="padding:4px 0;color:#6b7280;">Licença activa</td><td align="right" style="padding:4px 0;font-weight:600;">{{licenseFrom}} a {{licenseUntil}}</td></tr>
       </table>
     </td>
   </tr>
 </table>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px;border:1px solid #e2e8e6;border-radius:10px;">
-  <tr>
-    <td style="padding:20px 24px 8px 24px;font-size:13px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#0f766e;">Adesão anual</td>
-  </tr>
-  <tr>
-    <td style="padding:0 24px 20px 24px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;line-height:22px;">
-        <tr><td style="padding:4px 0;color:#6b7280;">Adesão ao sistema (1 ano)</td><td align="right" style="padding:4px 0;">{{adhesionFee}}</td></tr>
-        <tr><td style="padding:4px 0;color:#6b7280;">{{employeeLimit}} colaboradores × {{pricePerEmployee}}</td><td align="right" style="padding:4px 0;">{{employeesAmount}}</td></tr>
-        <tr><td style="padding:10px 0 0 0;border-top:1px solid #e2e8e6;font-weight:700;">Total</td><td align="right" style="padding:10px 0 0 0;border-top:1px solid #e2e8e6;font-weight:700;color:#0b4f4a;">{{totalAmount}}</td></tr>
-      </table>
-    </td>
-  </tr>
-</table>
-<p style="margin:24px 0 16px 0;">O boletim de cobrança e a factura seguem em separado. Os acessos dos utilizadores da empresa são criados pelo administrador e cada pessoa recebe o seu próprio email de boas-vindas.</p>
+<p style="margin:24px 0 16px 0;">Os acessos dos utilizadores da empresa são criados pelo administrador e cada pessoa recebe o seu próprio email de boas-vindas.</p>
 {{buttonHtml}}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
   <tr>
     <td style="background-color:#f0fdfa;border-left:4px solid #14b8a6;border-radius:6px;padding:14px 16px;font-size:13px;line-height:20px;color:#134e4a;">
-      <strong>Precisa de mais colaboradores?</strong> O limite contratado pode ser aumentado a qualquer momento: peça à equipa {{productName}} e os colaboradores acrescentados são cobrados ao mesmo valor por colaborador.
+      <strong>Precisa de mais colaboradores?</strong> O limite pode ser aumentado a qualquer momento: basta pedir à equipa {{productName}}.
     </td>
   </tr>
 </table>
