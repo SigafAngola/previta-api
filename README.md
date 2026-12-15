@@ -19,7 +19,7 @@ src/
   Previta.Infrastructure   adaptadores: EF Core + PostgreSQL, migrations
   Previta.Api              composition root, endpoints, ProblemDetails, health, OpenAPI
   Previta.Worker           processo de jobs (outbox, alertas; jobs chegam nas fases seguintes)
-  Previta.Migrator         job one-shot: migrations e primeiro administrador
+  Previta.Migrator         job one-shot: migrations e seeder de produção (administrador de plataforma e dados base)
 deploy/
   postgres/ prometheus/ grafana/   configuração do Compose
 tests/
@@ -46,7 +46,7 @@ docs/
 docker compose up --build
 ```
 
-Ordem: `postgres` fica saudável, `migrator` aplica as migrations e cria o primeiro administrador de plataforma, depois arrancam `api` e `worker`.
+Ordem: `postgres` fica saudável, `migrator` aplica as migrations e corre o seeder de produção (cria o administrador de plataforma e carrega o catálogo clínico base nas organizações sem catálogo; não cria organizações), depois arrancam `api` e `worker`.
 
 | Serviço | Endereço |
 | --- | --- |

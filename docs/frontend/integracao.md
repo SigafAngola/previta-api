@@ -35,7 +35,7 @@ O migrator cria-os quando `SEED_DEMO_DATA=true` (por omissão no Compose; nunca 
 | `admin-b@demo.previta.local` | TENANT_ADMIN da Saúde Laboral Demo | 2 empresas, 1 ticket |
 | `suporte@demo.previta.local` | PLATFORM_SUPPORT | Tickets de todos os tenants |
 
-O administrador de plataforma (`BOOTSTRAP_ADMIN_EMAIL`, por omissão `admin@previta.local`) cria tenants e o primeiro admin de cada um.
+O administrador de plataforma (`BOOTSTRAP_ADMIN_EMAIL`, por omissão `admin@previta.local`) não pertence a nenhuma organização: cria os tenants e o primeiro admin de cada um. Cada tenant nasce com o catálogo clínico base.
 
 ## Autenticação
 

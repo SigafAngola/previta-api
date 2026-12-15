@@ -17,7 +17,8 @@ Havia um `PLATFORM_SUPER_ADMIN` que criava organizações e o seu primeiro admin
    - `MANAGER`: âmbito obrigatório. Gere membros, empresas e trabalhadores só dentro desse âmbito. Não cria ADMIN e não dá acesso a empresas fora do seu âmbito (403 `IDENTITY.MEMBERSHIP.SCOPE_OUTSIDE_OWN`). Membros fora do âmbito são-lhe invisíveis (404).
    - `USER`: leitura de empresas e trabalhadores, no âmbito se o tiver. Os papéis clínicos chegam com os respectivos módulos.
 4. **Trabalhadores** (`org.workers`, com RLS): pertencem a uma empresa. A empresa guarda `max_workers` (null = sem limite) e `active_workers`. Admitir ou reactivar um trabalhador acima do limite responde 422 `ORG.COMPANY.WORKER_LIMIT_REACHED`; desactivar liberta a vaga. O contador muda na mesma transacção, protegido pela concorrência optimista da empresa.
-5. **Arranque:** o `BOOTSTRAP_ADMIN_*` do `.env` passa a ser ADMIN de uma primeira organização (`BOOTSTRAP_ORGANIZATION_NAME`, por omissão "Organização PreVita"), criada pelo migrator se o utilizador ainda não tiver nenhuma.
+5. **Arranque (seeder de produção):** o migrator só cria dados base. O `BOOTSTRAP_ADMIN_*` do `.env` fica administrador de plataforma (`PLATFORM_SUPER_ADMIN`), sem organização. Cada organização recebe o catálogo clínico base (15 exames complementares) quando é criada, pela área da plataforma ou pelo registo público; o migrator carrega-o também nas organizações que ainda não têm catálogo. Organizações, empresas, trabalhadores e preços não são semeados: criam-se na aplicação.
+   *Revisto em 2026-12-15: antes, o migrator criava também uma primeira organização (`BOOTSTRAP_ORGANIZATION_NAME`) com o administrador como ADMIN.*
 6. **Migração dos dados:** `TENANT_ADMIN` passa a `ADMIN` (sem âmbito), `COMPANY_ADMIN` com âmbito passa a `MANAGER`, e todos os outros a `USER`.
 
 ## Consequências

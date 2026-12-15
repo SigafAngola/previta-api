@@ -1,6 +1,7 @@
 using Previta.Application.Abstractions.Auditing;
 using Previta.Application.Abstractions.Messaging;
 using Previta.Application.Abstractions.Persistence;
+using Previta.Application.Clinical.ExamTypes.LoadDefaultExamTypes;
 using Previta.Application.Common;
 using Previta.Application.Platform.Tenants.Ports;
 using Previta.Application.Security;
@@ -11,6 +12,7 @@ namespace Previta.Application.Platform.Tenants.CreateTenant;
 internal sealed class CreateTenantCommandHandler(
     ITenantContext context,
     ITenantRepository tenants,
+    ITenantDefaults defaults,
     IAuditWriter audit,
     IUnitOfWork unitOfWork) : ICommandHandler<CreateTenantCommand, TenantDto>
 {
@@ -39,6 +41,15 @@ internal sealed class CreateTenantCommandHandler(
         }
 
         await audit.WriteAsync(new AuditEntry(CreateTenantCommand.AuditAction, AuditOutcomes.Success, tenant.Id, context.UserId, "tenant", tenant.Id), cancellationToken);
+
+        // A organização nasce com o catálogo clínico base; o resto (empresas, trabalhadores) é criado na aplicação.
+        var added = await defaults.EnsureAsync(tenant.Id, cancellationToken);
+        if (added > 0)
+        {
+            await audit.WriteAsync(
+                new AuditEntry(LoadDefaultExamTypesCommand.AuditAction, AuditOutcomes.Success, tenant.Id, context.UserId, "exam_type", null, $"added={added}"),
+                cancellationToken);
+        }
         return UseCaseResult<TenantDto>.Success(TenantDto.From(tenant));
     }
 }

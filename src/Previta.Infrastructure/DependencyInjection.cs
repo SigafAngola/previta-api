@@ -104,6 +104,8 @@ public static class DependencyInjection
         services.AddTransient<Seeding.DemoDataSeeder>();
         services.TryAddSingleton<IAccessTokenIssuer, UnavailableAccessTokenIssuer>();
         services.AddScoped<BootstrapSeeder>();
+        services.AddSingleton<Seeding.TenantDefaults>();
+        services.AddSingleton<ITenantDefaults>(sp => sp.GetRequiredService<Seeding.TenantDefaults>());
 
         services.AddEmail(configuration);
 

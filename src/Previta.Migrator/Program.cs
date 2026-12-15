@@ -11,7 +11,7 @@ using Previta.Infrastructure.Seeding;
 using Serilog;
 using Serilog.Formatting.Compact;
 
-// Job one-shot: aplica as migrations, cria o primeiro administrador se configurado, e termina (ADR-015). Código de saída diferente de 0 bloqueia o deploy.
+// Job one-shot: aplica as migrations, corre o seeder de produção (administrador de plataforma e dados base) e termina (ADR-015). Código de saída diferente de 0 bloqueia o deploy.
 // Content root = pasta do executável, para encontrar os appsettings também com "dotnet run" a partir da raiz.
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { Args = args, ContentRootPath = AppContext.BaseDirectory });
 
@@ -34,11 +34,14 @@ try
 {
     await using var scope = host.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<DatabaseMigrator>().MigrateAsync(cts.Token);
+
+    // Seeder de produção: só dados base. O administrador de plataforma e o catálogo clínico base das organizações
+    // que ainda não o têm. Organizações, empresas, trabalhadores e preços são criados na aplicação.
     await scope.ServiceProvider.GetRequiredService<BootstrapSeeder>().SeedAsync(
         builder.Configuration["Bootstrap:AdminEmail"],
         builder.Configuration["Bootstrap:AdminPassword"],
-        builder.Configuration["Bootstrap:OrganizationName"],
         cts.Token);
+    await host.Services.GetRequiredService<TenantDefaults>().EnsureAllAsync(cts.Token);
 
     // Dados de demonstração para o frontend: só fora de Production e só quando pedido (Seed:DemoData=true).
     if (builder.Configuration.GetValue<bool>("Seed:DemoData"))

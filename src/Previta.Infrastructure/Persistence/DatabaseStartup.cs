@@ -61,6 +61,7 @@ public static class DatabaseStartup
 
         await new DatabaseMigrator(db, logs.CreateLogger<DatabaseMigrator>()).MigrateAsync(cancellationToken);
         await new BootstrapSeeder(db, services.GetRequiredService<IPasswordHasher>(), services.GetRequiredService<AuthOptions>(), logs.CreateLogger<BootstrapSeeder>())
-            .SeedAsync(configuration["Bootstrap:AdminEmail"], configuration["Bootstrap:AdminPassword"], configuration["Bootstrap:OrganizationName"], cancellationToken);
+            .SeedAsync(configuration["Bootstrap:AdminEmail"], configuration["Bootstrap:AdminPassword"], cancellationToken);
+        await services.GetRequiredService<Seeding.TenantDefaults>().EnsureAllAsync(cancellationToken);
     }
 }

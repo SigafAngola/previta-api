@@ -50,7 +50,6 @@ services:
       ConnectionStrings__Previta: Host=${DB_HOST};Port=${DB_PORT};Database=${DB_NAME};Username=${DB_OWNER_USER:?defina DB_OWNER_USER};Password=${DB_OWNER_PASSWORD:?defina DB_OWNER_PASSWORD}
       Bootstrap__AdminEmail: ${BOOTSTRAP_ADMIN_EMAIL?declare BOOTSTRAP_ADMIN_EMAIL, mesmo vazio}
       Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD?declare BOOTSTRAP_ADMIN_PASSWORD, mesmo vazio}
-      Bootstrap__OrganizationName: ${BOOTSTRAP_ORGANIZATION_NAME:-}
       # Dados de demonstração (utilizadores *@demo.previta.local). Nunca em produção.
       Seed__DemoData: ${SEED_DEMO_DATA:-false}
       Seed__DemoPassword: ${SEED_DEMO_PASSWORD:-}

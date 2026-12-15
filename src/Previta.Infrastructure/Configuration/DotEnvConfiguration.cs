@@ -215,7 +215,6 @@ public static class DotEnvConfiguration
         {
             Optional("Bootstrap:AdminEmail", "BOOTSTRAP_ADMIN_EMAIL");
             Optional("Bootstrap:AdminPassword", "BOOTSTRAP_ADMIN_PASSWORD");
-            Optional("Bootstrap:OrganizationName", "BOOTSTRAP_ORGANIZATION_NAME");
         }
 
         return values;

@@ -164,7 +164,8 @@ public sealed class ClinicalExamTests(PostgresFixture postgres)
 
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.Equal(0, list.GetProperty("totalCount").GetInt32());
-        Assert.Equal(0, catalog.GetProperty("totalCount").GetInt32());
+        // B tem o seu próprio catálogo base, nunca os exames do catálogo de A.
+        Assert.DoesNotContain(catalog.GetProperty("items").EnumerateArray().Select(t => t.GetProperty("id").GetGuid()), types.Contains);
         Assert.Equal(HttpStatusCode.NotFound, withForeignType.StatusCode);
     }
 

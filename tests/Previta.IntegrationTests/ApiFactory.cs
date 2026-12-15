@@ -27,7 +27,6 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
     public const string AdminEmail = "admin@previta.test";
     public const string AdminPassword = "Admin-Password-123!";
     public const string MemberPassword = "Member-Password-123!";
-    public const string BootstrapOrganization = "Organização Inicial";
     public string ProofStoragePath { get; } = Path.Combine(Path.GetTempPath(), "previta-test-proofs", Guid.CreateVersion7().ToString("N"));
 
     public TestDatabase Database => database;
@@ -74,7 +73,7 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
         await using var db = CreateAdminDbContext();
         await db.Database.MigrateAsync();
         var seeder = new BootstrapSeeder(db, new Argon2PasswordHasher(), new AuthOptions(), NullLogger<BootstrapSeeder>.Instance);
-        await seeder.SeedAsync(AdminEmail, AdminPassword, BootstrapOrganization, CancellationToken.None);
+        await seeder.SeedAsync(AdminEmail, AdminPassword, CancellationToken.None);
     }
 
     public PrevitaDbContext CreateAdminDbContext()

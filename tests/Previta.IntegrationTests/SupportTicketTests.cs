@@ -174,9 +174,9 @@ public sealed class SupportTicketTests(PostgresFixture postgres)
         var asA = await env.AdminA.GetFromJsonAsync<JsonElement>($"{Url}/{ticketA}", Ct);
         Assert.Equal("WaitingOnRequester", asA.GetProperty("ticket").GetProperty("status").GetString());
 
-        // O administrador inicial também pertence à organização do operador: abre tickets nessa organização.
+        // Sem organização (o seeder de produção não a cria), o administrador de plataforma responde mas não abre tickets.
         var open = await env.PlatformAdmin.PostAsJsonAsync(Url, new { subject = "x", message = "y" }, Ct);
-        Assert.Equal(HttpStatusCode.Created, open.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, open.StatusCode);
 
         await using var db = env.Factory.CreateAdminDbContext();
         var audited = await db.Database

@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Previta.Application.Abstractions.Auditing;
 using Previta.Application.Abstractions.Messaging;
 using Previta.Application.Abstractions.Persistence;
+using Previta.Application.Clinical.ExamTypes.LoadDefaultExamTypes;
 using Previta.Application.Common;
 using Previta.Application.Identity.Ports;
 using Previta.Application.Platform.Tenants.Ports;
@@ -11,7 +12,8 @@ using Previta.Domain.Platform.Tenants;
 namespace Previta.Application.Identity.Register;
 
 /// <summary>
-/// Cria organização, utilizador, membership ADMIN e sessão numa única gravação: ou fica tudo, ou nada.
+/// Cria organização, utilizador, membership ADMIN e sessão numa única gravação: ou fica tudo, ou nada. Depois de
+/// gravada, a organização recebe o catálogo clínico base (<see cref="ITenantDefaults"/>).
 /// Um email já registado é recusado (409) em vez de anexar a conta existente a uma organização nova.
 /// </summary>
 internal sealed class RegisterCommandHandler(
@@ -22,6 +24,7 @@ internal sealed class RegisterCommandHandler(
     IPasswordHasher passwords,
     IAccessTokenIssuer accessTokens,
     IRefreshTokenFactory refreshTokens,
+    ITenantDefaults defaults,
     IAuditWriter audit,
     IUnitOfWork unitOfWork,
     AuthOptions options,
@@ -89,6 +92,15 @@ internal sealed class RegisterCommandHandler(
         await audit.WriteAsync(
             new AuditEntry(AuditAction, AuditOutcomes.Success, tenant.Value.Id, user.Value.Id, "tenant", tenant.Value.Id),
             cancellationToken);
+
+        // A organização nasce com o catálogo clínico base; o resto (empresas, trabalhadores) é criado na aplicação.
+        var added = await defaults.EnsureAsync(tenant.Value.Id, cancellationToken);
+        if (added > 0)
+        {
+            await audit.WriteAsync(
+                new AuditEntry(LoadDefaultExamTypesCommand.AuditAction, AuditOutcomes.Success, tenant.Value.Id, user.Value.Id, "exam_type", null, $"added={added}"),
+                cancellationToken);
+        }
 
         var access = accessTokens.Issue(user.Value, session, now);
         return UseCaseResult<TokenPair>.Success(new TokenPair(access.Value, access.ExpiresAt, raw, refresh.ExpiresAt, session.Id));

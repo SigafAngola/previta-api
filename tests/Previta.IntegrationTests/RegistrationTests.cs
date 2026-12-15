@@ -105,7 +105,7 @@ public sealed class RegistrationTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Administrador_do_bootstrap_e_admin_da_organizacao_inicial()
+    public async Task Administrador_do_bootstrap_so_administra_a_plataforma_sem_organizacao_inicial()
     {
         await using var factory = await CreateFactoryAsync();
         await factory.MigrateAsync();
@@ -113,9 +113,10 @@ public sealed class RegistrationTests(PostgresFixture postgres)
         var client = await factory.LoginAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
         var me = await client.GetFromJsonAsync<JsonElement>("/api/v1/auth/me", Ct);
 
-        var membership = Assert.Single(me.GetProperty("memberships").EnumerateArray());
-        Assert.Equal(ApiFactory.BootstrapOrganization, membership.GetProperty("tenantName").GetString());
-        Assert.Equal(["TENANT_ADMIN"], membership.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
+        Assert.Empty(me.GetProperty("memberships").EnumerateArray());
+        Assert.Contains("platform.tenants.manage", me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        await using var db = factory.CreateAdminDbContext();
+        Assert.Equal(0, await db.Tenants.CountAsync(Ct));
     }
 
     [Fact]

@@ -11,7 +11,7 @@ public sealed class AuthTests(PostgresFixture postgres)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Login_devolve_tokens_e_me_mostra_o_admin_da_organizacao_inicial()
+    public async Task Login_devolve_tokens_e_me_mostra_o_administrador_de_plataforma_sem_organizacao()
     {
         await using var factory = await CreateFactoryAsync();
         var tokens = await factory.LoginForTokensAsync(ApiFactory.AdminEmail, ApiFactory.AdminPassword);
@@ -22,8 +22,11 @@ public sealed class AuthTests(PostgresFixture postgres)
 
         var me = await factory.ClientWithToken(tokens.GetProperty("accessToken").GetString()!).GetFromJsonAsync<JsonElement>("/api/v1/auth/me", Ct);
         Assert.False(me.TryGetProperty("platformRole", out _));
-        Assert.Equal(["TENANT_ADMIN"], Assert.Single(me.GetProperty("memberships").EnumerateArray()).GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
-        Assert.Contains("org.organization.manage", me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        // O seeder de produção não cria organizações: o administrador só tem as permissões da plataforma.
+        Assert.Empty(me.GetProperty("memberships").EnumerateArray());
+        var permissions = me.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()).ToList();
+        Assert.Contains("platform.tenants.manage", permissions);
+        Assert.DoesNotContain("org.organization.manage", permissions);
     }
 
     [Fact]
