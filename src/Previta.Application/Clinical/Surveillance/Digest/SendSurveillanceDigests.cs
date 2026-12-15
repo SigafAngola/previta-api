@@ -41,7 +41,7 @@ public sealed class SendSurveillanceDigests(
                 continue;
             }
 
-            var workers = await store.ReadWorkersAsync(recipient.CompanyScope, cancellationToken);
+            var workers = await store.ReadWorkersAsync(recipient.CompanyScope, OccupationalExam.TodayOf(now), cancellationToken);
             if (Compose(recipient, organizationName, workers, today) is not { } email)
             {
                 continue;

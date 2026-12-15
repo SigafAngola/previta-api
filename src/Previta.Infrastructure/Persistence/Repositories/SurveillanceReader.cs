@@ -39,6 +39,7 @@ internal sealed class SurveillanceReader(PrevitaDbContext db) : ISurveillanceRea
             workers = workers.Where(w => EF.Functions.ILike(w.FullName, pattern) || (w.DocumentNumber != null && EF.Functions.ILike(w.DocumentNumber, pattern)));
         }
 
+        var startOfToday = ExamArchive.StartOf(today);
         var latest = db.OccupationalExams.AsNoTracking().Where(e => e.Status == ExamStatus.Completed
             && !db.OccupationalExams.Any(o => o.WorkerId == e.WorkerId && o.Status == ExamStatus.Completed && o.CompletedAt > e.CompletedAt));
 
@@ -103,8 +104,9 @@ internal sealed class SurveillanceReader(PrevitaDbContext db) : ISurveillanceRea
                 r.Last == null ? null : r.Last.Restrictions,
                 r.Last == null ? null : r.Last.ValidUntil,
                 r.Last != null && db.ExamDocuments.Any(d => d.ExamId == r.Last.Id),
-                db.OccupationalExams.Where(o => o.WorkerId == r.Worker.Id && o.Status == ExamStatus.Scheduled).OrderBy(o => o.ScheduledFor).Select(o => (Guid?)o.Id).FirstOrDefault(),
-                db.OccupationalExams.Where(o => o.WorkerId == r.Worker.Id && o.Status == ExamStatus.Scheduled).OrderBy(o => o.ScheduledFor).Select(o => o.ScheduledFor).FirstOrDefault(),
+                // Próximo exame marcado: os de data passada estão no histórico e não contam.
+                db.OccupationalExams.Where(o => o.WorkerId == r.Worker.Id && o.Status == ExamStatus.Scheduled && o.ScheduledFor >= startOfToday).OrderBy(o => o.ScheduledFor).Select(o => (Guid?)o.Id).FirstOrDefault(),
+                db.OccupationalExams.Where(o => o.WorkerId == r.Worker.Id && o.Status == ExamStatus.Scheduled && o.ScheduledFor >= startOfToday).OrderBy(o => o.ScheduledFor).Select(o => o.ScheduledFor).FirstOrDefault(),
                 db.OccupationalExams.Any(o => o.WorkerId == r.Worker.Id && o.Status == ExamStatus.Requested)))
             .ToPagedAsync(page, cancellationToken);
 

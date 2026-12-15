@@ -77,6 +77,18 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
 
     public bool IsOpen => Status is ExamStatus.Requested or ExamStatus.Scheduled;
 
+    /// <summary>
+    /// Exame fora da data, que passa ao histórico como inactivo: fica intacto, só de consulta, e não conta como actual.
+    /// É o concluído com a aptidão vencida (vale até ao fim do dia de <see cref="ValidUntil"/>) e o marcado cuja data
+    /// (dia, em UTC) já passou sem ter sido concluído. No próprio dia marcado ainda pode ser realizado.
+    /// </summary>
+    public bool IsExpired(DateOnly today) =>
+        (Status == ExamStatus.Completed && ValidUntil is { } until && until < today)
+        || (Status == ExamStatus.Scheduled && ScheduledFor is { } when && TodayOf(when) < today);
+
+    /// <summary>Dia (UTC) de um instante: a mesma referência da validade e da vigilância.</summary>
+    public static DateOnly TodayOf(DateTimeOffset instant) => DateOnly.FromDateTime(instant.UtcDateTime);
+
     public static Result<OccupationalExam> Request(
         Guid id,
         Guid tenantId,
@@ -109,6 +121,11 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
             return OccupationalExamErrors.TooManyItems;
         }
 
+        if (scheduledFor is { } when && TodayOf(when) < TodayOf(now))
+        {
+            return OccupationalExamErrors.ScheduledInPast;
+        }
+
         var exam = new OccupationalExam(id, tenantId, companyId, workerId, kind, requestedBy, scheduledFor, now);
         foreach (var type in examTypes.DistinctBy(t => t.Id))
         {
@@ -125,9 +142,14 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
 
     public Result Schedule(DateTimeOffset when, DateTimeOffset now)
     {
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
+        }
+
+        if (TodayOf(when) < TodayOf(now))
+        {
+            return Result.Failure(OccupationalExamErrors.ScheduledInPast);
         }
 
         ScheduledFor = when;
@@ -139,9 +161,9 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
     public Result AddItem(ExamType type, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(type);
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
         }
 
         if (_items.Count >= MaxItems)
@@ -166,9 +188,9 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
     /// <summary>Retira um exame complementar ainda sem resultado. Fica sempre pelo menos um.</summary>
     public Result RemoveItem(Guid itemId, DateTimeOffset now)
     {
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
         }
 
         var item = _items.FirstOrDefault(i => i.Id == itemId);
@@ -195,9 +217,9 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
     /// <summary>Regista (ou corrige, enquanto o exame está aberto) o resultado de um exame complementar.</summary>
     public Result RecordResult(Guid itemId, ExamItemOutcome outcome, string? result, DateTimeOffset? performedAt, Guid recordedBy, DateTimeOffset now)
     {
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
         }
 
         var item = _items.FirstOrDefault(i => i.Id == itemId);
@@ -241,9 +263,9 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
         Guid examinedBy,
         DateTimeOffset now)
     {
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
         }
 
         if (!Enum.IsDefined(aptitude))
@@ -296,9 +318,9 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
 
     public Result Cancel(string? reason, DateTimeOffset now)
     {
-        if (!IsOpen)
+        if (Locked(now) is { } locked)
         {
-            return Result.Failure(OccupationalExamErrors.Closed);
+            return Result.Failure(locked);
         }
 
         var text = Optional(reason);
@@ -313,6 +335,10 @@ public sealed class OccupationalExam : AggregateRoot, ITenantOwned
         Raise(new ExamCancelled(Id, TenantId, WorkerId));
         return Result.Success();
     }
+
+    /// <summary>Concluído ou cancelado: fechado; fora da data: histórico. Em ambos os casos não muda.</summary>
+    private Error? Locked(DateTimeOffset now) =>
+        !IsOpen ? OccupationalExamErrors.Closed : IsExpired(TodayOf(now)) ? OccupationalExamErrors.Expired : null;
 
     private Result AddItemInternal(ExamType type)
     {
@@ -385,6 +411,12 @@ public static class OccupationalExamErrors
 
     public static readonly Error Closed =
         Error.Conflict("CLINICAL.EXAM.CLOSED", "O exame já foi concluído ou cancelado e não pode mudar.");
+
+    public static readonly Error Expired =
+        Error.Conflict("CLINICAL.EXAM.EXPIRED", "A data marcada já passou: o exame passou ao histórico e não pode mudar. Solicite um novo exame.");
+
+    public static readonly Error ScheduledInPast =
+        Error.Validation("CLINICAL.EXAM.SCHEDULED_IN_PAST", "A data marcada não pode ser num dia que já passou.");
 
     public static readonly Error WorkerInactive =
         Error.Unprocessable("CLINICAL.EXAM.WORKER_INACTIVE", "O trabalhador está inactivo: reactive-o antes de pedir exames.");

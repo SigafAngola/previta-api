@@ -17,7 +17,8 @@ public interface IOccupationalExamRepository
 
 /// <summary>
 /// Filtros da listagem. <see cref="ExpiringBefore"/> devolve, por trabalhador, só o último exame concluído cuja
-/// validade acaba até essa data (quem precisa de exame periódico).
+/// validade acaba até essa data (quem precisa de exame periódico). <see cref="Validity"/> compara a validade com
+/// <see cref="Today"/>.
 /// </summary>
 public sealed record ExamListQuery(
     PageRequest Page,
@@ -26,7 +27,19 @@ public sealed record ExamListQuery(
     Aptitude? Aptitude,
     Guid? CompanyId,
     Guid? WorkerId,
-    DateOnly? ExpiringBefore);
+    DateOnly? ExpiringBefore,
+    ExamValidity? Validity = null,
+    DateOnly Today = default);
+
+/// <summary>
+/// Separa os exames actuais do histórico. <see cref="Expired"/>: concluídos com a validade já passada
+/// (inactivos, só de consulta); <see cref="Current"/>: todos os outros. Sem filtro: todos.
+/// </summary>
+public enum ExamValidity
+{
+    Current,
+    Expired,
+}
 
 public static class ExamSorting
 {

@@ -61,6 +61,18 @@ internal sealed class OccupationalExamRepository(PrevitaDbContext db) : IOccupat
                 && !db.OccupationalExams.Any(o => o.WorkerId == e.WorkerId && o.Status == ExamStatus.Completed && o.CompletedAt > e.CompletedAt));
         }
 
+        // Fora da data = aptidão vencida ou data marcada já passada (mesma regra de OccupationalExam.IsExpired).
+        var today = query.Today;
+        var startOfToday = ExamArchive.StartOf(today);
+        if (query.Validity == ExamValidity.Expired)
+        {
+            exams = exams.Where(ExamArchive.Expired(today));
+        }
+        else if (query.Validity == ExamValidity.Current)
+        {
+            exams = exams.Where(ExamArchive.Current(today));
+        }
+
         var rows =
             from e in exams
             join w in db.Workers.AsNoTracking() on e.WorkerId equals w.Id
@@ -98,7 +110,9 @@ internal sealed class OccupationalExamRepository(PrevitaDbContext db) : IOccupat
                 r.Exam.CompletedAt,
                 r.Exam.CreatedAt,
                 r.Exam.Items.Count,
-                r.Exam.Items.Count(i => i.Outcome == ExamItemOutcome.Pending)))
+                r.Exam.Items.Count(i => i.Outcome == ExamItemOutcome.Pending),
+                (r.Exam.Status == ExamStatus.Completed && r.Exam.ValidUntil != null && r.Exam.ValidUntil < today)
+                    || (r.Exam.Status == ExamStatus.Scheduled && r.Exam.ScheduledFor != null && r.Exam.ScheduledFor < startOfToday)))
             .ToPagedAsync(query.Page, cancellationToken);
     }
 

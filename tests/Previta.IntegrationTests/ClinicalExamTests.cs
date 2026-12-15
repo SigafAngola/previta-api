@@ -195,6 +195,66 @@ public sealed class ClinicalExamTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Exames_fora_da_data_passam_ao_historico_intactos_e_nao_misturam_com_os_actuais()
+    {
+        var env = await TwoTenants.CreateAsync(postgres);
+        await using var _ = env.Factory;
+        var (_, worker, types) = await SetUpAsync(env);
+        var doctor = await MemberAsync(env, "medico@a.test", "OCCUPATIONAL_DOCTOR");
+
+        var old = await (await doctor.PostAsJsonAsync("/api/v1/clinical/exams", new { workerId = worker, kind = "Periodic", examTypeIds = types.Take(1) }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var oldId = old.GetProperty("id").GetGuid();
+        var itemId = old.GetProperty("items")[0].GetProperty("id").GetGuid();
+        await doctor.PutAsJsonAsync($"/api/v1/clinical/exams/{oldId}/items/{itemId}/result", new { outcome = "Normal" }, Ct);
+        (await doctor.PostAsJsonAsync($"/api/v1/clinical/exams/{oldId}/complete", new { aptitude = "Fit", validUntil = InDays(20) }, Ct)).EnsureSuccessStatusCode();
+        var current = await (await doctor.PostAsJsonAsync("/api/v1/clinical/exams", new { workerId = worker, kind = "Periodic", examTypeIds = types.Take(1) }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var currentId = current.GetProperty("id").GetGuid();
+        var missed = await (await doctor.PostAsJsonAsync(
+                "/api/v1/clinical/exams", new { workerId = worker, kind = "Occasional", scheduledFor = DateTimeOffset.UtcNow.AddDays(1), examTypeIds = types.Take(1) }, Ct))
+            .Content.ReadFromJsonAsync<JsonElement>(Ct);
+        var missedId = missed.GetProperty("id").GetGuid();
+
+        // A validade passou (ontem foi o último dia) e o marcado era para anteontem.
+        await using (var db = env.Factory.CreateAdminDbContext())
+        {
+            var yesterday = DateOnly.FromDateTime(DateTime.UtcNow.Date.AddDays(-1));
+            var twoDaysAgo = DateTimeOffset.UtcNow.AddDays(-2);
+            await db.Database.ExecuteSqlAsync($"UPDATE clinical.exams SET valid_until = {yesterday} WHERE id = {oldId}", Ct);
+            await db.Database.ExecuteSqlAsync($"UPDATE clinical.exams SET scheduled_for = {twoDaysAgo} WHERE id = {missedId}", Ct);
+        }
+
+        var currentList = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/clinical/exams?validity=Current", Ct);
+        var history = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/clinical/exams?validity=Expired", Ct);
+        var all = await env.AdminA.GetFromJsonAsync<JsonElement>("/api/v1/clinical/exams", Ct);
+        var detail = await doctor.GetFromJsonAsync<JsonElement>($"/api/v1/clinical/exams/{oldId}", Ct);
+        var upload = await UploadPdfAsync(doctor, $"/api/v1/clinical/exams/{oldId}/document");
+        var invalid = await env.AdminA.GetAsync("/api/v1/clinical/exams?validity=Antigos", Ct);
+        var missedItem = missed.GetProperty("items")[0].GetProperty("id").GetGuid();
+        var lateResult = await doctor.PutAsJsonAsync($"/api/v1/clinical/exams/{missedId}/items/{missedItem}/result", new { outcome = "Normal" }, Ct);
+        var lateCancel = await doctor.PostAsJsonAsync($"/api/v1/clinical/exams/{missedId}/cancel", new { reason = "Faltou" }, Ct);
+        var pastSchedule = await doctor.PostAsJsonAsync($"/api/v1/clinical/exams/{currentId}/schedule", new { scheduledFor = DateTimeOffset.UtcNow.AddDays(-3) }, Ct);
+
+        var currentRow = Assert.Single(currentList.GetProperty("items").EnumerateArray());
+        Assert.Equal(currentId, currentRow.GetProperty("id").GetGuid());
+        Assert.False(currentRow.GetProperty("expired").GetBoolean());
+        var historyRows = history.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal(new[] { missedId, oldId }.Order(), historyRows.Select(r => r.GetProperty("id").GetGuid()).Order());
+        Assert.All(historyRows, r => Assert.True(r.GetProperty("expired").GetBoolean()));
+        Assert.Equal(3, all.GetProperty("totalCount").GetInt32());
+        Assert.Equal("CLINICAL.EXAM.EXPIRED", await AuthTests.CodeAsync(lateResult));
+        Assert.Equal("CLINICAL.EXAM.EXPIRED", await AuthTests.CodeAsync(lateCancel));
+        Assert.Equal(HttpStatusCode.Conflict, lateCancel.StatusCode);
+        Assert.Equal("CLINICAL.EXAM.SCHEDULED_IN_PAST", await AuthTests.CodeAsync(pastSchedule));
+        Assert.True(detail.GetProperty("expired").GetBoolean());
+        Assert.Equal("Fit", detail.GetProperty("aptitude").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, upload.StatusCode);
+        Assert.Equal("CLINICAL.EXAM.DOCUMENT_EXAM_EXPIRED", await AuthTests.CodeAsync(upload));
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
+
+    [Fact]
     public async Task Alteracao_com_versao_antiga_devolve_412()
     {
         var env = await TwoTenants.CreateAsync(postgres);
@@ -226,6 +286,15 @@ public sealed class ClinicalExamTests(PostgresFixture postgres)
     {
         await TwoTenants.AddMemberAsync(env.AdminA, email, [role]);
         return await env.Factory.LoginAsync(email, ApiFactory.MemberPassword);
+    }
+
+    private static async Task<HttpResponseMessage> UploadPdfAsync(HttpClient client, string url)
+    {
+        using var form = new MultipartFormDataContent();
+        using var file = new ByteArrayContent("%PDF-1.4 comprovativo"u8.ToArray());
+        file.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        form.Add(file, "file", "ficha.pdf");
+        return await client.PutAsync(url, form, Ct);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string url, object body, string etag)

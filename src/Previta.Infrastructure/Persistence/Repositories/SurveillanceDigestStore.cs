@@ -30,9 +30,10 @@ internal sealed class SurveillanceDigestStore(PrevitaDbContext db) : ISurveillan
             .ToList();
     }
 
-    public async Task<IReadOnlyList<DigestWorker>> ReadWorkersAsync(IReadOnlyList<Guid> companyIds, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DigestWorker>> ReadWorkersAsync(IReadOnlyList<Guid> companyIds, DateOnly today, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(companyIds);
+        var startOfToday = ExamArchive.StartOf(today);
 
         var workers = db.Workers.AsNoTracking().Where(w => w.Status == WorkerStatus.Active);
         if (companyIds.Count > 0)
@@ -60,7 +61,8 @@ internal sealed class SurveillanceDigestStore(PrevitaDbContext db) : ISurveillan
                 w.JobTitle,
                 Examined = l != null,
                 ValidUntil = l == null ? null : l.ValidUntil,
-                Next = db.OccupationalExams.Where(o => o.WorkerId == w.Id && o.Status == ExamStatus.Scheduled).Min(o => o.ScheduledFor),
+                // Os marcados com data passada estão no histórico: não são o próximo exame.
+                Next = db.OccupationalExams.Where(o => o.WorkerId == w.Id && o.Status == ExamStatus.Scheduled && o.ScheduledFor >= startOfToday).Min(o => o.ScheduledFor),
                 Requested = db.OccupationalExams.Any(o => o.WorkerId == w.Id && o.Status == ExamStatus.Requested),
             })
             .ToListAsync(cancellationToken);

@@ -11,7 +11,7 @@ namespace Previta.Application.Clinical.Exams;
 /// Monta o <see cref="ExamDto"/> e aplica a separação clínica: os dados de saúde só saem para quem tem
 /// <see cref="Permissions.ClinicalRecordsRead"/> (ADR-025).
 /// </summary>
-internal sealed class ExamViews(AccessControl access, IWorkerRepository workers, IUserRepository users, IExamDocumentRepository documents)
+internal sealed class ExamViews(AccessControl access, IWorkerRepository workers, IUserRepository users, IExamDocumentRepository documents, TimeProvider clock)
 {
     public bool HasClinicalAccess => access.CanInTenant(Permissions.ClinicalRecordsRead).Allowed;
 
@@ -56,7 +56,8 @@ internal sealed class ExamViews(AccessControl access, IWorkerRepository workers,
             exam.CancellationReason,
             exam.CreatedAt,
             exam.Version,
-            await DocumentAsync(exam.Id, cancellationToken));
+            await DocumentAsync(exam.Id, cancellationToken),
+            exam.IsExpired(DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime)));
     }
 
     /// <summary>Dados do comprovativo do exame (null se ainda não tiver).</summary>

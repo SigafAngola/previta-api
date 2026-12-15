@@ -130,14 +130,17 @@ internal sealed class StatisticsReader(PrevitaDbContext db) : IStatisticsReader
             companies = companies.Where(c => scope.Contains(c.Id));
         }
 
+        // Marcados com data passada (antes de hoje) estão no histórico: contam à parte, não como marcados actuais.
+        var startOfToday = ExamArchive.StartOf(DateOnly.FromDateTime(now.UtcDateTime));
         var byStatus = await exams
+            .Where(e => !(e.Status == ExamStatus.Scheduled && e.ScheduledFor < startOfToday))
             .GroupBy(e => e.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.Status, g => g.Count, cancellationToken);
 
         var nextWeek = now.AddDays(7);
         var scheduledNextWeek = await exams.CountAsync(e => e.Status == ExamStatus.Scheduled && e.ScheduledFor >= now && e.ScheduledFor < nextWeek, cancellationToken);
-        var scheduledOverdue = await exams.CountAsync(e => e.Status == ExamStatus.Scheduled && e.ScheduledFor < now, cancellationToken);
+        var scheduledOverdue = await exams.CountAsync(e => e.Status == ExamStatus.Scheduled && e.ScheduledFor < startOfToday, cancellationToken);
         var withDocument = await exams.CountAsync(e => e.Status == ExamStatus.Completed && db.ExamDocuments.Any(d => d.ExamId == e.Id), cancellationToken);
 
         var monthly = await exams
@@ -169,7 +172,7 @@ internal sealed class StatisticsReader(PrevitaDbContext db) : IStatisticsReader
             .ToList();
 
         var pending = await exams
-            .Where(e => e.Status == ExamStatus.Requested || e.Status == ExamStatus.Scheduled)
+            .Where(e => e.Status == ExamStatus.Requested || (e.Status == ExamStatus.Scheduled && e.ScheduledFor >= startOfToday))
             .GroupBy(e => e.CompanyId)
             .Select(g => new { CompanyId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.CompanyId, g => g.Count, cancellationToken);

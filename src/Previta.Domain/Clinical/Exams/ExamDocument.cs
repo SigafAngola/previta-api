@@ -69,6 +69,12 @@ public sealed class ExamDocument : ITenantOwned
             return Result.Failure(ExamDocumentErrors.ExamCancelled);
         }
 
+        // Fora da data o exame é histórico: o comprovativo fica como estava.
+        if (exam.IsExpired(OccupationalExam.TodayOf(now)))
+        {
+            return Result.Failure(ExamDocumentErrors.ExamExpired);
+        }
+
         if (exam.Status == ExamStatus.Completed && exam.ExaminedBy != uploadedBy)
         {
             return Result.Failure(ExamDocumentErrors.NotExaminer);
@@ -144,6 +150,9 @@ public static class ExamDocumentErrors
 
     public static readonly Error ExamCancelled =
         Error.Conflict("CLINICAL.EXAM.DOCUMENT_EXAM_CANCELLED", "O exame foi cancelado: não leva comprovativo.");
+
+    public static readonly Error ExamExpired =
+        Error.Conflict("CLINICAL.EXAM.DOCUMENT_EXAM_EXPIRED", "O exame está fora da data: passou ao histórico e o comprovativo já não pode ser alterado.");
 
     public static readonly Error NotExaminer =
         Error.Forbidden("CLINICAL.EXAM.DOCUMENT_NOT_EXAMINER", "Só o médico que concluiu o exame pode carregar o comprovativo.");

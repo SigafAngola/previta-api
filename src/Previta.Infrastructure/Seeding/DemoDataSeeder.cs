@@ -397,10 +397,12 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
                     if (i % 20 == 7)
                     {
                         // Já começou: alguns resultados gravados, outros pendentes.
-                        Valid(scheduled.Schedule(now.AddHours(-3), now.AddHours(-3)));
+                        // Marcado para hoje (há até três horas): de manhã cedo não pode cair no dia anterior, que já é histórico.
+                        var started = new DateTimeOffset(Math.Max(now.AddHours(-3).UtcTicks, now.UtcDateTime.Date.Ticks), TimeSpan.Zero);
+                        Valid(scheduled.Schedule(started, started));
                         foreach (var item in scheduled.Items.Take(2))
                         {
-                            Valid(scheduled.RecordResult(item.Id, ExamItemOutcome.Normal, null, now.AddHours(-2), lab, now.AddHours(-2)));
+                            Valid(scheduled.RecordResult(item.Id, ExamItemOutcome.Normal, null, started, lab, now));
                         }
                     }
 

@@ -126,6 +126,70 @@ public sealed class ClinicalExamTests
     }
 
     [Fact]
+    public void Concluido_fica_fora_da_validade_no_dia_seguinte_ao_fim_e_o_comprovativo_fica_intacto()
+    {
+        var exam = Exam();
+        Assert.False(exam.IsExpired(Days(1000)));
+
+        exam.RecordResult(exam.Items[0].Id, ExamItemOutcome.Normal, null, null, Doctor, Now);
+        Assert.True(exam.Complete(Aptitude.Fit, null, null, null, Days(10), Doctor, Now).IsSuccess);
+
+        // Vale até ao fim do dia indicado; vencido a partir do dia seguinte.
+        Assert.False(exam.IsExpired(Days(10)));
+        Assert.True(exam.IsExpired(Days(11)));
+
+        var pdf = "%PDF-1.4 teste"u8.ToArray();
+        var document = ExamDocument.Create(exam, "ficha.pdf", pdf, Doctor, Now).Value;
+        Assert.Equal(ExamDocumentErrors.ExamExpired, document.Replace(exam, "outra.pdf", pdf, Doctor, Now.AddDays(11)).Error);
+        Assert.Equal("ficha.pdf", document.FileName);
+        Assert.Equal(ExamDocumentErrors.ExamExpired, ExamDocument.Create(exam, "ficha.pdf", pdf, Doctor, Now.AddDays(11)).Error);
+    }
+
+    [Fact]
+    public void Marcado_com_data_passada_fica_no_historico_e_nao_muda()
+    {
+        var exam = Exam();
+        Assert.True(exam.Schedule(Now.AddHours(2), Now).IsSuccess);
+        var later = Now.AddDays(1);
+
+        // No próprio dia ainda se realiza; a partir do dia seguinte é histórico.
+        Assert.False(exam.IsExpired(Days(0)));
+        Assert.True(exam.IsExpired(Days(1)));
+        Assert.Equal(OccupationalExamErrors.Expired, exam.RecordResult(exam.Items[0].Id, ExamItemOutcome.Normal, null, Now.AddHours(3), Doctor, later).Error);
+        Assert.Equal(OccupationalExamErrors.Expired, exam.Schedule(later.AddDays(2), later).Error);
+        Assert.Equal(OccupationalExamErrors.Expired, exam.AddItem(Type("ECG"), later).Error);
+        Assert.Equal(OccupationalExamErrors.Expired, exam.Cancel("Faltou", later).Error);
+        Assert.Equal(OccupationalExamErrors.Expired, exam.Complete(Aptitude.Fit, null, null, null, Days(365), Doctor, later).Error);
+        Assert.Equal(ExamDocumentErrors.ExamExpired, ExamDocument.Create(exam, "ficha.pdf", "%PDF-1.4"u8.ToArray(), Doctor, later).Error);
+        Assert.Equal(ExamStatus.Scheduled, exam.Status);
+        Assert.Equal(ExamItemOutcome.Pending, exam.Items[0].Outcome);
+    }
+
+    [Fact]
+    public void Nao_se_marca_para_um_dia_que_ja_passou()
+    {
+        var exam = Exam();
+
+        Assert.Equal(OccupationalExamErrors.ScheduledInPast, exam.Schedule(Now.AddDays(-1), Now).Error);
+        Assert.True(exam.Schedule(Now.AddHours(-2), Now).IsSuccess);
+        Assert.Equal(OccupationalExamErrors.ScheduledInPast, OccupationalExam.Request(
+            Guid.CreateVersion7(), Tenant, Guid.CreateVersion7(), Guid.CreateVersion7(), ExamKind.Periodic, Guid.CreateVersion7(), Now.AddDays(-1), [Type("ECG")], Now).Error);
+    }
+
+    [Fact]
+    public void Sem_validade_nunca_fica_fora_da_validade()
+    {
+        var dismissal = Exam(ExamKind.Dismissal);
+        dismissal.RecordResult(dismissal.Items[0].Id, ExamItemOutcome.Normal, null, null, Doctor, Now);
+        dismissal.Complete(Aptitude.Fit, null, null, null, null, Doctor, Now);
+        var cancelled = Exam();
+        cancelled.Cancel("Faltou", Now);
+
+        Assert.False(dismissal.IsExpired(Days(5000)));
+        Assert.False(cancelled.IsExpired(Days(5000)));
+    }
+
+    [Fact]
     public void Catalogo_valida_nome_e_estado()
     {
         Assert.Equal(ExamTypeErrors.NameInvalid, ExamType.Create(Guid.CreateVersion7(), Tenant, " ", ExamTypeCategory.Laboratory).Error);

@@ -10,7 +10,8 @@ public interface ISurveillanceDigestStore
 
     /// <summary>Trabalhadores activos das empresas activas, com o último exame concluído e o próximo marcado.</summary>
     /// <param name="companyIds">Âmbito; vazio = todas as empresas do tenant.</param>
-    Task<IReadOnlyList<DigestWorker>> ReadWorkersAsync(IReadOnlyList<Guid> companyIds, CancellationToken cancellationToken);
+    /// <param name="today">Dia (UTC) de referência: os marcados antes dele estão no histórico e não são o próximo exame.</param>
+    Task<IReadOnlyList<DigestWorker>> ReadWorkersAsync(IReadOnlyList<Guid> companyIds, DateOnly today, CancellationToken cancellationToken);
 
     Task<bool> WasSentAsync(Guid userId, DateOnly weekStart, CancellationToken cancellationToken);
 

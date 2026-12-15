@@ -6,7 +6,7 @@ using Previta.Domain.Clinical.Exams;
 
 namespace Previta.Application.Clinical.Exams.ListExams;
 
-internal sealed class ListExamsQueryHandler(ITenantContext context, IOccupationalExamRepository exams)
+internal sealed class ListExamsQueryHandler(ITenantContext context, IOccupationalExamRepository exams, TimeProvider clock)
     : IQueryHandler<ListExamsQuery, PagedResult<ExamSummaryDto>>
 {
     public async Task<UseCaseResult<PagedResult<ExamSummaryDto>>> HandleAsync(ListExamsQuery request, CancellationToken cancellationToken)
@@ -37,7 +37,15 @@ internal sealed class ListExamsQueryHandler(ITenantContext context, IOccupationa
             return aptitude.Error;
         }
 
-        var query = new ExamListQuery(page.Value, status.Value, kind.Value, aptitude.Value, request.CompanyId, request.WorkerId, request.ExpiringBefore);
+        var validity = FilterParsing.ParseEnum<ExamValidity>(request.Validity, "validity");
+        if (validity.IsFailure)
+        {
+            return validity.Error;
+        }
+
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var query = new ExamListQuery(
+            page.Value, status.Value, kind.Value, aptitude.Value, request.CompanyId, request.WorkerId, request.ExpiringBefore, validity.Value, today);
 
         // ABAC: com âmbito, só os exames dos trabalhadores das empresas da membership.
         return UseCaseResult<PagedResult<ExamSummaryDto>>.Success(await exams.ListAsync(query, context.CompanyScope, cancellationToken));

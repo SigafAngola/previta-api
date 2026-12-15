@@ -30,7 +30,7 @@ internal static class ExamEndpoints
         var group = api.MapGroup("/clinical/exams").WithTags("Medicina do trabalho").RequireAuthorization();
 
         group.MapGet("/", ListAsync)
-            .WithSummary("Lista os exames (no âmbito de empresas). Ordenação: createdAt, scheduledFor, validUntil, workerName. q pesquisa nome ou documento do trabalhador.")
+            .WithSummary("Lista os exames (no âmbito de empresas). Ordenação: createdAt, scheduledFor, validUntil, workerName. q pesquisa nome ou documento do trabalhador. validity=Current|Expired separa os actuais do histórico fora da validade.")
             .Produces<PagedResult<ExamSummaryDto>>();
 
         group.MapPost("/", RequestAsync)
@@ -136,9 +136,10 @@ internal static class ExamEndpoints
         Guid? companyId,
         Guid? workerId,
         [Description("Último exame concluído de cada trabalhador cuja validade acaba até esta data (aaaa-mm-dd).")] DateOnly? expiringBefore,
+        [Description("Current (exames actuais) ou Expired (histórico: concluídos fora da validade, só de consulta). Sem valor: todos.")] string? validity,
         ISender sender,
         CancellationToken ct) =>
-        (await sender.SendAsync(new ListExamsQuery(list.Page, list.PageSize, list.Sort, list.Q, status, kind, aptitude, companyId, workerId, expiringBefore), ct))
+        (await sender.SendAsync(new ListExamsQuery(list.Page, list.PageSize, list.Sort, list.Q, status, kind, aptitude, companyId, workerId, expiringBefore, validity), ct))
             .ToHttp(Results.Ok);
 
     private static async Task<IResult> RequestAsync(RequestExamRequest request, ISender sender, HttpContext http, CancellationToken ct) =>

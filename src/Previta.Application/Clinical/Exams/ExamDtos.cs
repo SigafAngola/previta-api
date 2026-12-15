@@ -3,7 +3,8 @@ namespace Previta.Application.Clinical.Exams;
 /// <summary>
 /// Exame visto por quem tem <c>clinical.exams.read</c>. <see cref="ClinicalAccess"/> diz se quem pede vê dados
 /// de saúde: sem <c>clinical.records.read</c>, as notas clínicas e os resultados vêm a null (a entidade empregadora
-/// vê a agenda, a aptidão, as restrições e a validade).
+/// vê a agenda, a aptidão, as restrições e a validade). <see cref="Expired"/>: concluído e fora da validade, passou ao
+/// histórico (inactivo, só de consulta).
 /// </summary>
 public sealed record ExamDto(
     Guid Id,
@@ -29,7 +30,8 @@ public sealed record ExamDto(
     string? CancellationReason,
     DateTimeOffset CreatedAt,
     long Version,
-    ExamDocumentDto? Document = null);
+    ExamDocumentDto? Document = null,
+    bool Expired = false);
 
 /// <summary>Exame complementar. Sem acesso clínico só se sabe se já tem resultado.</summary>
 public sealed record ExamItemDto(Guid Id, Guid ExamTypeId, string Name, bool HasResult, string? Outcome, string? Result, DateTimeOffset? PerformedAt);
@@ -49,4 +51,5 @@ public sealed record ExamSummaryDto(
     DateTimeOffset? CompletedAt,
     DateTimeOffset CreatedAt,
     int ItemCount,
-    int PendingItemCount);
+    int PendingItemCount,
+    bool Expired);

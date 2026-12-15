@@ -74,9 +74,9 @@ public sealed record ClinicalTotals(
     IReadOnlyList<CompanySurveillance> ByCompany);
 
 /// <param name="Requested">Pedidos à espera de marcação pela clínica.</param>
-/// <param name="Scheduled">Marcados (por realizar).</param>
 /// <param name="ScheduledNext7Days">Marcados para os próximos 7 dias.</param>
-/// <param name="ScheduledOverdue">Marcados para uma data que já passou e ainda não concluídos.</param>
+/// <param name="Scheduled">Marcados para hoje ou para a frente (os de data passada estão no histórico).</param>
+/// <param name="ScheduledOverdue">Marcados para um dia que já passou sem serem concluídos: estão no histórico, inactivos.</param>
 /// <param name="CompletedWithDocument">Concluídos com o comprovativo carregado pelo médico.</param>
 public sealed record ExamStatusTotals(
     int Requested,
