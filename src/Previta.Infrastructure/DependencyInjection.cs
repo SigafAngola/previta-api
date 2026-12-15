@@ -130,6 +130,7 @@ public static class DependencyInjection
         services.AddSingleton<IIdentityEmails, IdentityEmails>();
         services.AddSingleton<IWelcomeEmails, WelcomeEmails>();
         services.AddSingleton<ISurveillanceDigestEmails, SurveillanceDigestEmails>();
+        services.AddSingleton<IReportEmails, ReportEmails>();
         if (email.IsSmtpConfigured)
         {
             services.AddSingleton<IEmailTransport, SmtpEmailTransport>();

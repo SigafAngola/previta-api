@@ -1,0 +1,10 @@
+{{reportTitle}}
+
+Olá{{greetingName}}.
+
+{{senderName}} ({{organizationName}}) enviou-lhe o relatório "{{reportTitle}}"{{companyText}} pelo {{productName}}. Segue em anexo, em CSV: abre no Excel.
+{{messageText}}
+Anexo: {{fileName}}
+Conteúdo: {{rowsLabel}}
+
+O relatório leva a aptidão, as restrições e a validade dos exames, nunca resultados nem notas clínicas. Trate-o como informação confidencial e não o reencaminhe a quem não precisa dele.

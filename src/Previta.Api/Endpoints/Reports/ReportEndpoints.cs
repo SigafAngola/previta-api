@@ -3,6 +3,7 @@ using Previta.Application.Abstractions.Messaging;
 using Previta.Application.Reports;
 using Previta.Application.Reports.ExportAptitudeMap;
 using Previta.Application.Reports.ExportExams;
+using Previta.Application.Reports.SendReport;
 
 namespace Previta.Api.Endpoints.Reports;
 
@@ -27,8 +28,23 @@ internal static class ReportEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/send", SendAsync)
+            .WithSummary("Envia um relatório por email (CSV em anexo) em vez de o descarregar. report: Exams ou AptitudeMap, com os mesmos "
+                + "filtros da exportação. recipient: Me (o seu email), Company (email de contacto da empresa em companyId) ou Custom "
+                + "(emails, até 5). message: nota opcional. Cada envio fica auditado com os destinatários.")
+            .Produces<SendReportResult>(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+
         return group;
     }
+
+    private static async Task<IResult> SendAsync(SendReportRequest request, ISender sender, CancellationToken ct) =>
+        (await sender.SendAsync(
+            new SendReportCommand(request.Report, request.CompanyId, request.From, request.To, request.Status, request.Recipient, request.Emails, request.Message),
+            ct)).ToHttp(result => Results.Accepted(value: result));
 
     private static async Task<IResult> ExamsAsync(Guid? companyId, DateOnly? from, DateOnly? to, string? status, ISender sender, HttpContext http, CancellationToken ct) =>
         (await sender.SendAsync(new ExportExamsReportQuery(companyId, from, to, status), ct)).ToHttp(file => Download(http, file));
@@ -42,3 +58,13 @@ internal static class ReportEndpoints
         return Results.File(file.Content, file.ContentType, file.FileName);
     }
 }
+
+internal sealed record SendReportRequest(
+    string? Report,
+    Guid? CompanyId,
+    DateOnly? From,
+    DateOnly? To,
+    string? Status,
+    string? Recipient,
+    IReadOnlyList<string>? Emails,
+    string? Message);

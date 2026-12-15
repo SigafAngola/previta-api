@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<CompanyAdministration>();
         services.AddScoped<ExamTypeAdministration>();
         services.AddScoped<ExamViews>();
+        services.AddScoped<Reports.ReportBuilder>();
         services.AddScoped<ExamAdministration>();
         services.AddScoped<WorkerAdministration>();
         services.AddScoped<SessionRevocation>();

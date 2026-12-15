@@ -38,6 +38,8 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
 
     public CapturingSurveillanceDigestEmails Digests { get; } = new();
 
+    public CapturingReportEmails Reports { get; } = new();
+
     /// <summary>Serviços extra para um teste (ex.: consumidores de eventos de domínio). Definir antes do primeiro pedido.</summary>
     public Action<IServiceCollection>? ConfigureTestServices { get; set; }
 
@@ -60,6 +62,7 @@ public sealed class ApiFactory(TestDatabase database, int authPermitPerMinute = 
             services.AddSingleton<IIdentityEmails>(Emails);
             services.AddSingleton<IWelcomeEmails>(Welcome);
             services.AddSingleton<ISurveillanceDigestEmails>(Digests);
+            services.AddSingleton<Previta.Application.Reports.Ports.IReportEmails>(Reports);
             ConfigureTestServices?.Invoke(services);
         });
         foreach (var (key, value) in Settings)
@@ -246,6 +249,19 @@ public sealed class CapturingSurveillanceDigestEmails : ISurveillanceDigestEmail
     public IReadOnlyList<SurveillanceDigestEmail> Sent => [.. _sent];
 
     public Task SendAsync(SurveillanceDigestEmail email, CancellationToken cancellationToken)
+    {
+        _sent.Enqueue(email);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class CapturingReportEmails : Previta.Application.Reports.Ports.IReportEmails
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<Previta.Application.Reports.Ports.ReportEmail> _sent = new();
+
+    public IReadOnlyList<Previta.Application.Reports.Ports.ReportEmail> Sent => [.. _sent];
+
+    public Task SendReportAsync(Previta.Application.Reports.Ports.ReportEmail email, CancellationToken cancellationToken)
     {
         _sent.Enqueue(email);
         return Task.CompletedTask;

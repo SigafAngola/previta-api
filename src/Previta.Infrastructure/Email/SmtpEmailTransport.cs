@@ -22,6 +22,11 @@ internal sealed class SmtpEmailTransport(EmailOptions options) : IEmailTransport
             logo.ContentId = EmailBrand.LogoContentId;
         }
 
+        foreach (var attachment in message.Attachments ?? [])
+        {
+            body.Attachments.Add(attachment.FileName, attachment.Content, ContentType.Parse(attachment.ContentType));
+        }
+
         mime.Body = body.ToMessageBody();
 
         var smtp = options.Smtp;
