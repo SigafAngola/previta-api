@@ -99,9 +99,32 @@ public sealed class TwoTenants
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("membershipId").GetGuid();
     }
 
+    /// <summary>Pedido de admissão com os dados obrigatórios (BI único quando não é indicado).</summary>
+    public static object WorkerBody(Guid companyId, string fullName, string? documentNumber = null) => new
+    {
+        companyId,
+        fullName,
+        documentNumber = documentNumber ?? $"BI{Guid.NewGuid():N}"[..14],
+        jobTitle = "Operário",
+        gender = "Female",
+        birthDate = "1990-05-17",
+        address = "Rua Rainha Ginga, Ingombota, Luanda",
+    };
+
+    /// <summary>Pedido de alteração com os dados obrigatórios.</summary>
+    public static object WorkerUpdateBody(string fullName, string documentNumber, string? jobTitle) => new
+    {
+        fullName,
+        documentNumber,
+        jobTitle,
+        gender = "Female",
+        birthDate = "1990-05-17",
+        address = "Rua Rainha Ginga, Ingombota, Luanda",
+    };
+
     public static async Task<Guid> CreateWorkerAsync(HttpClient client, Guid companyId, string fullName, string? documentNumber = null)
     {
-        var response = await client.PostAsJsonAsync("/api/v1/workers", new { companyId, fullName, documentNumber, jobTitle = "Operário" });
+        var response = await client.PostAsJsonAsync("/api/v1/workers", WorkerBody(companyId, fullName, documentNumber));
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
     }

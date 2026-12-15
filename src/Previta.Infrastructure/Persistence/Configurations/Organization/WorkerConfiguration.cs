@@ -17,9 +17,18 @@ internal sealed class WorkerConfiguration : IEntityTypeConfiguration<Worker>
         builder.Property(w => w.JobTitle).HasMaxLength(Worker.JobTitleMaxLength);
         builder.Property(w => w.Status).IsRequired();
 
+        // Dados pessoais: obrigatórios no domínio para registos novos; nulos nas colunas por causa dos antigos.
+        builder.Property(w => w.Address).HasMaxLength(Worker.AddressMaxLength);
+        builder.Property(w => w.Phone).HasMaxLength(Worker.PhoneMaxLength);
+        builder.Property(w => w.Email).HasMaxLength(Worker.EmailMaxLength);
+        builder.Property(w => w.EmployeeNumber).HasMaxLength(Worker.EmployeeNumberMaxLength);
+
         // Documento único por tenant, quando indicado.
         builder.HasIndex(w => new { w.TenantId, w.DocumentNumber }).IsUnique().HasFilter("document_number IS NOT NULL");
         builder.HasIndex(w => new { w.TenantId, w.CompanyId, w.Status });
+
+        // Número de colaborador único em cada empresa, quando indicado.
+        builder.HasIndex(w => new { w.TenantId, w.CompanyId, w.EmployeeNumber }).IsUnique().HasFilter("employee_number IS NOT NULL");
 
         // FK composta (tenant_id, company_id): um trabalhador nunca aponta para a empresa de outro tenant.
         builder.HasOne<Company>()

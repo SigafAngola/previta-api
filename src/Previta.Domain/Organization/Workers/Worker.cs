@@ -8,6 +8,38 @@ public enum WorkerStatus
     Inactive,
 }
 
+public enum Gender
+{
+    Male,
+    Female,
+}
+
+/// <summary>
+/// Dados pessoais de um trabalhador. Obrigatórios: nome, BI, género, data de nascimento e morada. Opcionais:
+/// função, telefone, email e número de colaborador.
+/// </summary>
+public sealed record WorkerProfile(
+    string? FullName,
+    string? DocumentNumber,
+    string? JobTitle,
+    Gender? Gender,
+    DateOnly? BirthDate,
+    string? Address,
+    string? Phone = null,
+    string? Email = null,
+    string? EmployeeNumber = null)
+{
+    public string? FullName { get; } = FullName;
+    public string? DocumentNumber { get; } = DocumentNumber;
+    public string? JobTitle { get; } = JobTitle;
+    public Gender? Gender { get; } = Gender;
+    public DateOnly? BirthDate { get; } = BirthDate;
+    public string? Address { get; } = Address;
+    public string? Phone { get; } = Phone;
+    public string? Email { get; } = Email;
+    public string? EmployeeNumber { get; } = EmployeeNumber;
+}
+
 /// <summary>
 /// Trabalhador de uma empresa cliente, acompanhado em saúde ocupacional. Pertence ao tenant e a uma empresa dele.
 /// Quantos podem estar activos é limitado pela empresa (<c>Company.MaxWorkers</c>), por isso admitir ou
@@ -18,15 +50,21 @@ public sealed class Worker : AggregateRoot, ITenantOwned
     public const int FullNameMaxLength = 200;
     public const int DocumentNumberMaxLength = 30;
     public const int JobTitleMaxLength = 120;
+    public const int AddressMaxLength = 250;
+    public const int PhoneMaxLength = 30;
+    public const int EmailMaxLength = 254;
+    public const int EmployeeNumberMaxLength = 30;
 
-    private Worker(Guid id, Guid tenantId, Guid companyId, string fullName, string? documentNumber, string? jobTitle)
+    /// <summary>Idade mínima para trabalhar (Lei Geral do Trabalho de Angola) e máxima aceite, para apanhar datas trocadas.</summary>
+    public const int MinimumAge = 14;
+    public const int MaximumAge = 100;
+
+    private Worker(Guid id, Guid tenantId, Guid companyId)
         : base(id)
     {
         TenantId = tenantId;
         CompanyId = companyId;
-        FullName = fullName;
-        DocumentNumber = documentNumber;
-        JobTitle = jobTitle;
+        FullName = string.Empty;
         Status = WorkerStatus.Active;
     }
 
@@ -46,37 +84,114 @@ public sealed class Worker : AggregateRoot, ITenantOwned
 
     public string? JobTitle { get; private set; }
 
+    /// <summary>Género, data de nascimento e morada: obrigatórios nos registos novos; nulos só em registos antigos.</summary>
+    public Gender? Gender { get; private set; }
+
+    public DateOnly? BirthDate { get; private set; }
+
+    public string? Address { get; private set; }
+
+    public string? Phone { get; private set; }
+
+    public string? Email { get; private set; }
+
+    /// <summary>Número interno do colaborador na empresa (opcional, único na empresa).</summary>
+    public string? EmployeeNumber { get; private set; }
+
     public WorkerStatus Status { get; private set; }
 
-    public static Result<Worker> Create(Guid id, Guid tenantId, Guid companyId, string? fullName, string? documentNumber, string? jobTitle)
+    /// <param name="today">Data de referência para validar a idade.</param>
+    public static Result<Worker> Create(Guid id, Guid tenantId, Guid companyId, WorkerProfile profile, DateOnly today)
     {
         if (tenantId == Guid.Empty || companyId == Guid.Empty)
         {
             throw new ArgumentException("O tenant e a empresa são obrigatórios.");
         }
 
-        var details = Normalize(fullName, documentNumber, jobTitle);
-        if (details.IsFailure)
+        var worker = new Worker(id, tenantId, companyId);
+        var applied = worker.Update(profile, today);
+        if (applied.IsFailure)
         {
-            return details.Error;
+            return applied.Error;
         }
 
-        var (name, document, title) = details.Value;
-        var worker = new Worker(id, tenantId, companyId, name, document, title);
         worker.Raise(new WorkerAdmitted(worker.Id, tenantId, companyId));
         return worker;
     }
 
-    public Result Update(string? fullName, string? documentNumber, string? jobTitle)
+    public Result Update(WorkerProfile profile, DateOnly today)
     {
-        var details = Normalize(fullName, documentNumber, jobTitle);
-        if (details.IsFailure)
+        ArgumentNullException.ThrowIfNull(profile);
+
+        var name = profile.FullName?.Trim() ?? string.Empty;
+        if (name.Length is 0 or > FullNameMaxLength)
         {
-            return Result.Failure(details.Error);
+            return Result.Failure(WorkerErrors.FullNameInvalid);
         }
 
-        (FullName, DocumentNumber, JobTitle) = details.Value;
+        var document = profile.DocumentNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+        if (document.Length is 0 or > DocumentNumberMaxLength)
+        {
+            return Result.Failure(WorkerErrors.DocumentNumberInvalid);
+        }
+
+        var title = Optional(profile.JobTitle);
+        if (title is { Length: > JobTitleMaxLength })
+        {
+            return Result.Failure(WorkerErrors.JobTitleInvalid);
+        }
+
+        if (profile.Gender is not { } gender || !Enum.IsDefined(gender))
+        {
+            return Result.Failure(WorkerErrors.GenderInvalid);
+        }
+
+        if (profile.BirthDate is not { } birthDate || AgeOn(birthDate, today) is < MinimumAge or > MaximumAge)
+        {
+            return Result.Failure(WorkerErrors.BirthDateInvalid);
+        }
+
+        var address = Optional(profile.Address);
+        if (address is null or { Length: > AddressMaxLength })
+        {
+            return Result.Failure(WorkerErrors.AddressInvalid);
+        }
+
+        var phone = Optional(profile.Phone);
+        if (phone is not null && (phone.Length > PhoneMaxLength || !phone.All(c => char.IsAsciiDigit(c) || c is '+' or ' ' or '-' or '(' or ')')))
+        {
+            return Result.Failure(WorkerErrors.PhoneInvalid);
+        }
+
+        var email = Optional(profile.Email)?.ToLowerInvariant();
+        if (email is not null && (email.Length > EmailMaxLength || !LooksLikeEmail(email)))
+        {
+            return Result.Failure(WorkerErrors.EmailInvalid);
+        }
+
+        var employeeNumber = Optional(profile.EmployeeNumber)?.ToUpperInvariant();
+        if (employeeNumber is { Length: > EmployeeNumberMaxLength })
+        {
+            return Result.Failure(WorkerErrors.EmployeeNumberInvalid);
+        }
+
+        FullName = name;
+        DocumentNumber = document;
+        JobTitle = title;
+        Gender = gender;
+        BirthDate = birthDate;
+        Address = address;
+        Phone = phone;
+        Email = email;
+        EmployeeNumber = employeeNumber;
         return Result.Success();
+    }
+
+    /// <summary>Idade em anos completos na data indicada.</summary>
+    public static int AgeOn(DateOnly birthDate, DateOnly today)
+    {
+        var age = today.Year - birthDate.Year;
+        return birthDate > today.AddYears(-age) ? age - 1 : age;
     }
 
     /// <summary>Deixa de estar activo (saiu da empresa). Nunca apaga o histórico.</summary>
@@ -104,27 +219,16 @@ public sealed class Worker : AggregateRoot, ITenantOwned
         return Result.Success();
     }
 
-    private static Result<(string Name, string? Document, string? Title)> Normalize(string? fullName, string? documentNumber, string? jobTitle)
+    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static bool LooksLikeEmail(string value)
     {
-        var name = fullName?.Trim() ?? string.Empty;
-        if (name.Length is 0 or > FullNameMaxLength)
-        {
-            return WorkerErrors.FullNameInvalid;
-        }
-
-        var document = string.IsNullOrWhiteSpace(documentNumber) ? null : documentNumber.Trim().ToUpperInvariant();
-        if (document is { Length: > DocumentNumberMaxLength })
-        {
-            return WorkerErrors.DocumentNumberInvalid;
-        }
-
-        var title = string.IsNullOrWhiteSpace(jobTitle) ? null : jobTitle.Trim();
-        if (title is { Length: > JobTitleMaxLength })
-        {
-            return WorkerErrors.JobTitleInvalid;
-        }
-
-        return (name, document, title);
+        var at = value.IndexOf('@', StringComparison.Ordinal);
+        return at > 0
+            && at == value.LastIndexOf('@')
+            && value.IndexOf('.', at) > at + 1
+            && !value.EndsWith('.')
+            && !value.Any(char.IsWhiteSpace);
     }
 }
 
@@ -134,7 +238,28 @@ public static class WorkerErrors
         Error.Validation("ORG.WORKER.FULL_NAME_INVALID", "O nome é obrigatório e tem no máximo 200 caracteres.");
 
     public static readonly Error DocumentNumberInvalid =
-        Error.Validation("ORG.WORKER.DOCUMENT_NUMBER_INVALID", "O número do documento tem no máximo 30 caracteres.");
+        Error.Validation("ORG.WORKER.DOCUMENT_NUMBER_INVALID", "O número do BI é obrigatório e tem no máximo 30 caracteres.");
+
+    public static readonly Error GenderInvalid =
+        Error.Validation("ORG.WORKER.GENDER_INVALID", "Indique o género: Male (masculino) ou Female (feminino).");
+
+    public static readonly Error BirthDateInvalid =
+        Error.Validation("ORG.WORKER.BIRTH_DATE_INVALID", "A data de nascimento é obrigatória e o trabalhador tem de ter entre 14 e 100 anos.");
+
+    public static readonly Error AddressInvalid =
+        Error.Validation("ORG.WORKER.ADDRESS_INVALID", "A morada é obrigatória e tem no máximo 250 caracteres.");
+
+    public static readonly Error PhoneInvalid =
+        Error.Validation("ORG.WORKER.PHONE_INVALID", "Telefone inválido: só algarismos, espaços, +, - e parênteses (até 30).");
+
+    public static readonly Error EmailInvalid =
+        Error.Validation("ORG.WORKER.EMAIL_INVALID", "Email inválido.");
+
+    public static readonly Error EmployeeNumberInvalid =
+        Error.Validation("ORG.WORKER.EMPLOYEE_NUMBER_INVALID", "O número de colaborador tem no máximo 30 caracteres.");
+
+    public static readonly Error EmployeeNumberTaken =
+        Error.Conflict("ORG.WORKER.EMPLOYEE_NUMBER_TAKEN", "Já existe um colaborador com este número na empresa.");
 
     public static readonly Error JobTitleInvalid =
         Error.Validation("ORG.WORKER.JOB_TITLE_INVALID", "A função tem no máximo 120 caracteres.");

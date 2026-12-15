@@ -98,6 +98,45 @@ public sealed class WorkerEndpointsTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Lista_de_trabalhadores_filtra_por_coluna_sem_substituir_os_outros_filtros()
+    {
+        var env = await TwoTenants.CreateAsync(postgres);
+        await using var _ = env.Factory;
+        var company = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5000000001");
+        await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = company,
+            fullName = "Ana Silva",
+            documentNumber = "BI-123",
+            employeeNumber = "EMP-001",
+            jobTitle = "Enfermeira",
+            gender = "Female",
+            birthDate = "1990-04-12",
+            address = "Luanda",
+            phone = "+244 923 000 000",
+        }, Ct);
+        await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = company,
+            fullName = "Ana Manuel",
+            documentNumber = "BI-456",
+            jobTitle = "Médica",
+            gender = "Female",
+            birthDate = "1988-02-01",
+            address = "Benguela",
+        }, Ct);
+
+        var byColumns = await env.AdminA.GetFromJsonAsync<JsonElement>(
+            "/api/v1/workers?fullName=Ana&documentNumber=BI-123&employeeNumber=EMP-001&jobTitle=Enfermeira", Ct);
+        var byDate = await env.AdminA.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/workers?createdDate={DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(1)):yyyy-MM-dd}", Ct);
+
+        var worker = Assert.Single(byColumns.GetProperty("items").EnumerateArray());
+        Assert.Equal("Ana Silva", worker.GetProperty("fullName").GetString());
+        Assert.Equal(2, byDate.GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
     public async Task Utilizador_le_mas_nao_admite_trabalhadores()
     {
         var env = await TwoTenants.CreateAsync(postgres);
@@ -127,8 +166,8 @@ public sealed class WorkerEndpointsTests(PostgresFixture postgres)
         var sameInOtherTenant = await CreateAsync(env.AdminB, companyB, "Ana", "BI-1");
         var url = $"/api/v1/workers/{id}";
         var etag = (await env.AdminA.GetAsync(url, Ct)).Headers.ETag!.Tag;
-        var updated = await PatchAsync(env.AdminA, url, new { fullName = "Ana Silva", documentNumber = "BI-1", jobTitle = "Soldadora" }, etag);
-        var stale = await PatchAsync(env.AdminA, url, new { fullName = "Outra", documentNumber = "BI-1", jobTitle = "X" }, etag);
+        var updated = await PatchAsync(env.AdminA, url, TwoTenants.WorkerUpdateBody("Ana Silva", "BI-1", "Soldadora"), etag);
+        var stale = await PatchAsync(env.AdminA, url, TwoTenants.WorkerUpdateBody("Outra", "BI-1", "X"), etag);
         var fromOtherTenant = await env.AdminB.GetAsync(url, Ct);
 
         Assert.Equal("ORG.WORKER.DOCUMENT_NUMBER_TAKEN", await AuthTests.CodeAsync(duplicate));
@@ -137,6 +176,71 @@ public sealed class WorkerEndpointsTests(PostgresFixture postgres)
         Assert.Equal(("Ana Silva", "Soldadora"), (body.GetProperty("fullName").GetString(), body.GetProperty("jobTitle").GetString()));
         Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, fromOtherTenant.StatusCode);
+    }
+
+    [Fact]
+    public async Task Dados_pessoais_obrigatorios_e_numero_de_colaborador_unico_na_empresa()
+    {
+        var env = await TwoTenants.CreateAsync(postgres);
+        await using var _ = env.Factory;
+        var company = await TwoTenants.CreateCompanyAsync(env.AdminA, "Empresa", "5000000041");
+        var other = await TwoTenants.CreateCompanyAsync(env.AdminA, "Outra", "5000000042");
+
+        var created = await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = company,
+            fullName = "Maria João",
+            documentNumber = "bi-77",
+            gender = "female",
+            birthDate = "1988-03-02",
+            address = "Bairro Prenda, Maianga, Luanda",
+            phone = "+244 923 111 222",
+            email = "Maria@Empresa.AO",
+            employeeNumber = "em-01",
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var worker = await created.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("Female", worker.GetProperty("gender").GetString());
+        Assert.Equal("1988-03-02", worker.GetProperty("birthDate").GetString());
+        Assert.Equal("Bairro Prenda, Maianga, Luanda", worker.GetProperty("address").GetString());
+        Assert.Equal("+244 923 111 222", worker.GetProperty("phone").GetString());
+        Assert.Equal("maria@empresa.ao", worker.GetProperty("email").GetString());
+        Assert.Equal("EM-01", worker.GetProperty("employeeNumber").GetString());
+        Assert.Equal(JsonValueKind.Null, worker.GetProperty("jobTitle").ValueKind);
+
+        // Sem BI, género, data de nascimento e morada: 400 com o erro de cada campo.
+        var missing = await env.AdminA.PostAsJsonAsync("/api/v1/workers", new { companyId = company, fullName = "Sem Dados" }, Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        var errors = (await missing.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errors");
+        foreach (var field in new[] { "DocumentNumber", "Gender", "BirthDate", "Address" })
+        {
+            Assert.True(errors.TryGetProperty(field, out var pascal) || errors.TryGetProperty(char.ToLowerInvariant(field[0]) + field[1..], out pascal), field);
+        }
+
+        var tooYoung = await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = company, fullName = "Menor", documentNumber = "BI-78", gender = "Male",
+            birthDate = DateTime.UtcNow.Date.AddYears(-13).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+            address = "Luanda",
+        }, Ct);
+        Assert.Equal("ORG.WORKER.BIRTH_DATE_INVALID", await AuthTests.CodeAsync(tooYoung));
+
+        // O número de colaborador repete-se noutra empresa, nunca na mesma.
+        var sameNumber = await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = company, fullName = "Outro", documentNumber = "BI-79", gender = "Male", birthDate = "1990-01-01", address = "Luanda", employeeNumber = "EM-01",
+        }, Ct);
+        Assert.Equal("ORG.WORKER.EMPLOYEE_NUMBER_TAKEN", await AuthTests.CodeAsync(sameNumber));
+        var otherCompany = await env.AdminA.PostAsJsonAsync("/api/v1/workers", new
+        {
+            companyId = other, fullName = "Outro", documentNumber = "BI-80", gender = "Male", birthDate = "1990-01-01", address = "Luanda", employeeNumber = "EM-01",
+        }, Ct);
+        Assert.Equal(HttpStatusCode.Created, otherCompany.StatusCode);
+
+        // A pesquisa encontra pelo número de colaborador.
+        var found = await env.AdminA.GetFromJsonAsync<JsonElement>($"/api/v1/workers?companyId={company}&q=em-01", Ct);
+        Assert.Equal(1, found.GetProperty("totalCount").GetInt32());
+        Assert.Equal("Female", found.GetProperty("items")[0].GetProperty("gender").GetString());
     }
 
     [Fact]
@@ -176,7 +280,7 @@ public sealed class WorkerEndpointsTests(PostgresFixture postgres)
     };
 
     private static Task<HttpResponseMessage> CreateAsync(HttpClient client, Guid companyId, string fullName, string? documentNumber) =>
-        client.PostAsJsonAsync("/api/v1/workers", new { companyId, fullName, documentNumber, jobTitle = "Operário" }, Ct);
+        client.PostAsJsonAsync("/api/v1/workers", TwoTenants.WorkerBody(companyId, fullName, documentNumber), Ct);
 
     private static Task<HttpResponseMessage> PutLimitAsync(HttpClient client, Guid companyId, int? maxWorkers) =>
         client.PutAsJsonAsync($"/api/v1/companies/{companyId}/worker-limit", new { maxWorkers }, Ct);

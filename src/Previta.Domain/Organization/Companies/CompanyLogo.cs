@@ -36,6 +36,32 @@ public sealed class CompanyLogo : ITenantOwned
     {
         ArgumentNullException.ThrowIfNull(company);
 
+        var type = Validate(content);
+        if (type.IsFailure)
+        {
+            return type.Error;
+        }
+
+        company.MarkLogoUploaded();
+        return new CompanyLogo(company.Id, company.TenantId, type.Value, content!);
+    }
+
+    /// <summary>Troca a imagem, com as mesmas regras do carregamento.</summary>
+    public Result Replace(byte[]? content)
+    {
+        var type = Validate(content);
+        if (type.IsFailure)
+        {
+            return Result.Failure(type.Error);
+        }
+
+        ContentType = type.Value;
+        Content = content!;
+        return Result.Success();
+    }
+
+    private static Result<string> Validate(byte[]? content)
+    {
         if (content is null || content.Length == 0)
         {
             return CompanyErrors.LogoRequired;
@@ -46,14 +72,12 @@ public sealed class CompanyLogo : ITenantOwned
             return CompanyErrors.LogoInvalid;
         }
 
-        var type = DetectImageType(content);
-        if (type is null)
+        if (DetectImageType(content) is not { } type)
         {
             return CompanyErrors.LogoInvalid;
         }
 
-        company.MarkLogoUploaded();
-        return new CompanyLogo(company.Id, company.TenantId, type, content);
+        return type;
     }
 
     public static string? DetectImageType(ReadOnlySpan<byte> data)

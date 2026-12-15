@@ -66,6 +66,25 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
     private static readonly string[] FemaleNames = ["Maria", "Ana", "Joana", "Luísa", "Teresa", "Esperança", "Fátima", "Rosa", "Isabel", "Domingas", "Celeste", "Madalena", "Yolanda", "Nzinga", "Kiesse", "Wânia", "Albertina", "Graciete", "Helena", "Mariana"];
     private static readonly string[] Surnames = ["dos Santos", "Fernandes", "da Silva", "Pereira", "Neto", "Mendes", "Domingos", "Kiala", "Lourenço", "Cardoso", "Gomes", "Bento", "Sebastião", "Tavares", "Mbala", "Quissanga", "Kassoma", "Chipenda", "Muteka", "Sambo", "Cambuta", "Nzau", "Lemos", "Vieira", "Cassoma", "Manuel", "Paulino", "Tchipilica"];
 
+    /// <summary>Moradas de demonstração (bairro, município e província).</summary>
+    private static readonly string[] Addresses =
+    [
+        "Rua Rainha Ginga, Ingombota, Luanda",
+        "Bairro Prenda, Maianga, Luanda",
+        "Rua 21 de Janeiro, Talatona, Luanda",
+        "Bairro Cazenga, Cazenga, Luanda",
+        "Avenida Deolinda Rodrigues, Viana, Luanda",
+        "Bairro Golfe 2, Kilamba Kiaxi, Luanda",
+        "Rua Sacadura Cabral, Lobito, Benguela",
+        "Bairro da Restinga, Lobito, Benguela",
+        "Avenida Norton de Matos, Benguela",
+        "Bairro Académico, Huambo",
+        "Rua Dr. António Agostinho Neto, Lubango, Huíla",
+        "Bairro 5 de Abril, Moçâmedes, Namibe",
+        "Bairro Dundo, Chitato, Lunda Norte",
+        "Rua do Comércio, Saurimo, Lunda Sul",
+    ];
+
     private static readonly string[] Restrictions =
     [
         "Não trabalhar em altura acima de 2 metros até reavaliação.",
@@ -111,6 +130,8 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
                 LogExists(logger);
                 await BackfillExamDocumentsAsync(db, cancellationToken);
                 await SeedClinicalProfessionalsAsync(db, cancellationToken);
+                await RefreshCompanyLogosAsync(db, cancellationToken);
+                await BackfillWorkerProfilesAsync(db, cancellationToken);
                 return;
             }
 
@@ -329,7 +350,12 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
             var female = (i + salt) % 3 == 0;
             var first = female ? FemaleNames[((i * 7) + salt) % FemaleNames.Length] : MaleNames[((i * 7) + salt) % MaleNames.Length];
             var name = $"{first} {Surnames[((i * 11) + salt) % Surnames.Length]} {Surnames[((i * 5) + salt + 3) % Surnames.Length]}";
-            var worker = Valid(Worker.Create(Guid.CreateVersion7(), company.TenantId, company.Id, name, documents.Next(), seed.JobTitles[i % seed.JobTitles.Length]));
+            var worker = Valid(Worker.Create(
+                Guid.CreateVersion7(),
+                company.TenantId,
+                company.Id,
+                DemoProfile(name, documents.Next(), seed.JobTitles[i % seed.JobTitles.Length], female, company, i + salt, i + 1, DateOnly.FromDateTime(now.UtcDateTime)),
+                DateOnly.FromDateTime(now.UtcDateTime)));
             db.Workers.Add(worker);
             Valid(company.AdmitWorker());
 
@@ -524,6 +550,167 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
         }
     }
 
+    /// <summary>
+    /// Bases criadas com os logótipos antigos (iniciais): troca-os pelos de cada sector, só nas empresas de
+    /// demonstração e só quando a imagem é diferente. Idempotente.
+    /// </summary>
+    private async Task RefreshCompanyLogosAsync(PrevitaDbContext root, CancellationToken cancellationToken)
+    {
+        var updated = 0;
+        foreach (var (code, adminLocal) in new[] { (TenantACode, "admin"), (TenantBCode, "admin-b") })
+        {
+            var tenantCode = TenantCode.Create(code).Value;
+            var tenantId = await root.Tenants.Where(t => t.Code == tenantCode).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
+            var email = EmailAddress.Create($"{adminLocal}@{EmailDomain}").Value;
+            var adminId = await root.Users.Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(cancellationToken);
+            if (tenantId is null || adminId is null)
+            {
+                continue;
+            }
+
+            await using var scope = CreateTenantScope(tenantId.Value, adminId.Value);
+            var db = scope.ServiceProvider.GetRequiredService<PrevitaDbContext>();
+            foreach (var company in await db.Companies.ToListAsync(cancellationToken))
+            {
+                if (Logo(company.TaxNumber.Value) is not { } image)
+                {
+                    continue;
+                }
+
+                var current = await db.CompanyLogos.FirstOrDefaultAsync(l => l.CompanyId == company.Id, cancellationToken);
+                if (current is null)
+                {
+                    db.CompanyLogos.Add(Valid(CompanyLogo.Create(company, image)));
+                    updated++;
+                }
+                else if (!current.Content.AsSpan().SequenceEqual(image))
+                {
+                    Valid(current.Replace(image));
+                    updated++;
+                }
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (updated > 0)
+        {
+            LogLogosRefreshed(logger, updated);
+        }
+    }
+
+    /// <summary>
+    /// Dados pessoais de demonstração, determinísticos: idade entre 20 e 59 anos, morada, telefone (sempre), email
+    /// (dois em cada três) e número de colaborador com o prefixo da empresa.
+    /// </summary>
+    private static WorkerProfile DemoProfile(string name, string document, string? jobTitle, bool female, Company company, int n, int sequence, DateOnly today)
+    {
+        var birthDate = today.AddYears(-(20 + (n * 7 % 40))).AddDays(-(n * 37 % 360));
+        var phone = string.Create(CultureInfo.InvariantCulture, $"+244 9{2 + (n % 3)}{n % 10} {(n * 131) % 1000:000} {(n * 977) % 1000:000}");
+        var parts = name.Split(' ');
+        var email = n % 3 == 2
+            ? null
+            : $"{Ascii(parts[0])}.{Ascii(parts[^1])}{n % 100}@{Ascii(company.Name.Split(' ', ',')[0])}.co.ao";
+        var prefix = new string(company.Name.Where(char.IsUpper).Take(2).ToArray());
+        return new WorkerProfile(
+            name,
+            document,
+            jobTitle,
+            female ? Gender.Female : Gender.Male,
+            birthDate,
+            Addresses[n % Addresses.Length],
+            phone,
+            email,
+            string.Create(CultureInfo.InvariantCulture, $"{prefix}-{sequence:0000}"));
+    }
+
+    /// <summary>
+    /// Só letras e algarismos ASCII, em minúsculas, com os acentos do português tirados à mão: com
+    /// InvariantGlobalization o <c>Normalize(FormD)</c> não decompõe "ã" em "a" + til.
+    /// </summary>
+    private static string Ascii(string value)
+    {
+        const string accented = "áàâãäçéèêëíìîïñóòôõöúùûü";
+        const string plain = "aaaaaceeeeiiiinooooouuuu";
+        return new string(value.ToLowerInvariant()
+            .Select(c => accented.IndexOf(c, StringComparison.Ordinal) is var i and >= 0 ? plain[i] : c)
+            .Where(char.IsAsciiLetterOrDigit)
+            .ToArray());
+    }
+
+    /// <summary>
+    /// Email de demonstração gerado antes da correcção do <see cref="Ascii"/> ("sebastio" em vez de "sebastiao"):
+    /// refaz-se a partir do nome e da empresa, mantendo o número. Null se já está certo ou não é de demonstração.
+    /// </summary>
+    private static string? RepairedDemoEmail(Worker worker, Company company)
+    {
+        if (worker.Email is not { } email || !email.EndsWith(".co.ao", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var local = email[..email.IndexOf('@', StringComparison.Ordinal)];
+        var digits = new string(local.Reverse().TakeWhile(char.IsAsciiDigit).Reverse().ToArray());
+        var parts = worker.FullName.Split(' ');
+        var expected = $"{Ascii(parts[0])}.{Ascii(parts[^1])}{digits}@{Ascii(company.Name.Split(' ', ',')[0])}.co.ao";
+        return expected == email ? null : expected;
+    }
+
+    /// <summary>
+    /// Bases criadas antes dos dados pessoais: completa os trabalhadores de demonstração sem género, data de
+    /// nascimento ou morada. O género vem do primeiro nome. Idempotente.
+    /// </summary>
+    private async Task BackfillWorkerProfilesAsync(PrevitaDbContext root, CancellationToken cancellationToken)
+    {
+        var updated = 0;
+        foreach (var (code, adminLocal) in new[] { (TenantACode, "admin"), (TenantBCode, "admin-b") })
+        {
+            var tenantCode = TenantCode.Create(code).Value;
+            var tenantId = await root.Tenants.Where(t => t.Code == tenantCode).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
+            var email = EmailAddress.Create($"{adminLocal}@{EmailDomain}").Value;
+            var adminId = await root.Users.Where(u => u.Email == email).Select(u => (Guid?)u.Id).FirstOrDefaultAsync(cancellationToken);
+            if (tenantId is null || adminId is null)
+            {
+                continue;
+            }
+
+            await using var scope = CreateTenantScope(tenantId.Value, adminId.Value);
+            var db = scope.ServiceProvider.GetRequiredService<PrevitaDbContext>();
+            var pending = await db.Workers.Where(w => w.Gender == null || w.BirthDate == null || w.Address == null).OrderBy(w => w.CreatedAt).ToListAsync(cancellationToken);
+            var withEmail = await db.Workers.Where(w => w.Email != null && w.Gender != null && w.BirthDate != null && w.Address != null).ToListAsync(cancellationToken);
+            var companies = await db.Companies.ToDictionaryAsync(c => c.Id, cancellationToken);
+            var sequences = new Dictionary<Guid, int>();
+            var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+
+            foreach (var worker in withEmail)
+            {
+                if (RepairedDemoEmail(worker, companies[worker.CompanyId]) is { } repaired)
+                {
+                    var profile = new WorkerProfile(worker.FullName, worker.DocumentNumber, worker.JobTitle, worker.Gender, worker.BirthDate, worker.Address, worker.Phone, repaired, worker.EmployeeNumber);
+                    Valid(worker.Update(profile, today));
+                    updated++;
+                }
+            }
+
+            foreach (var worker in pending)
+            {
+                var sequence = sequences[worker.CompanyId] = sequences.GetValueOrDefault(worker.CompanyId) + 1;
+                var female = FemaleNames.Contains(worker.FullName.Split(' ')[0], StringComparer.Ordinal);
+                var document = worker.DocumentNumber ?? string.Create(CultureInfo.InvariantCulture, $"BI{worker.Id.ToString("N")[..12].ToUpperInvariant()}");
+                var n = (int)(worker.Id.ToByteArray()[^1] % 97) + sequence;
+                Valid(worker.Update(DemoProfile(worker.FullName, document, worker.JobTitle, female, companies[worker.CompanyId], n, sequence, today), today));
+                updated++;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (updated > 0)
+        {
+            LogWorkersCompleted(logger, updated);
+        }
+    }
+
     /// <summary>Cédulas do corpo clínico de demonstração (Ordem dos Médicos / dos Enfermeiros de Angola).</summary>
     private static readonly (string TenantCode, string Admin, string Local, string License, string Specialty, string Phone)[] Professionals =
     [
@@ -704,6 +891,12 @@ public sealed partial class DemoDataSeeder(IServiceScopeFactory scopes, IPasswor
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Comprovativos de exame de demonstração carregados: {Count}")]
     private static partial void LogBackfilled(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Trabalhadores de demonstração com dados pessoais completados ou corrigidos: {Count}")]
+    private static partial void LogWorkersCompleted(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Logótipos das empresas de demonstração actualizados: {Count}")]
+    private static partial void LogLogosRefreshed(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Dados de demonstração já existem; nada a fazer")]
     private static partial void LogExists(ILogger logger);

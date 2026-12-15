@@ -20,11 +20,22 @@ public interface IWorkerRepository
     /// <summary>Documento já usado por outro trabalhador do tenant (excepto <paramref name="exceptId"/>).</summary>
     Task<bool> DocumentNumberExistsAsync(string documentNumber, Guid? exceptId, CancellationToken cancellationToken);
 
+    /// <summary>Número de colaborador já usado na mesma empresa (excepto <paramref name="exceptId"/>).</summary>
+    Task<bool> EmployeeNumberExistsAsync(Guid companyId, string employeeNumber, Guid? exceptId, CancellationToken cancellationToken);
+
     void Add(Worker worker);
 }
 
-/// <summary>Filtros da listagem, além de paginação, ordenação e pesquisa (q = nome, documento ou função).</summary>
-public sealed record WorkerListQuery(PageRequest Page, WorkerStatus? Status, Guid? CompanyId);
+/// <summary>Filtros da listagem, além de paginação, ordenação e pesquisa.</summary>
+public sealed record WorkerListQuery(
+    PageRequest Page,
+    WorkerStatus? Status,
+    Guid? CompanyId,
+    string? FullName,
+    string? DocumentNumber,
+    string? EmployeeNumber,
+    string? JobTitle,
+    DateOnly? CreatedDate);
 
 public static class WorkerSorting
 {

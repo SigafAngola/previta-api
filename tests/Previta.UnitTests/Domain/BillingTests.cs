@@ -144,6 +144,18 @@ public sealed class BillingTests
         Assert.True(company.HasLogo);
     }
 
+    [Fact]
+    public void Logotipo_trocado_segue_as_mesmas_regras()
+    {
+        var company = Company.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), "Empresa", "5417000001").Value;
+        var logo = CompanyLogo.Create(company, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]).Value;
+
+        Assert.True(logo.Replace([0xFF, 0xD8, 0xFF, 0xE0]).IsSuccess);
+        Assert.Equal("image/jpeg", logo.ContentType);
+        Assert.Equal(CompanyErrors.LogoInvalid, logo.Replace("<svg></svg>"u8.ToArray()).Error);
+        Assert.Equal("image/jpeg", logo.ContentType);
+    }
+
     [Theory]
     [InlineData("nao-e-email", "+244 923 000 000", "ORG.COMPANY.EMAIL_INVALID")]
     [InlineData("rh@empresa.ao", "", "ORG.COMPANY.PHONE_INVALID")]

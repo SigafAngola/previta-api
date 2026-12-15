@@ -10,6 +10,12 @@ public sealed record WorkerDto(
     string FullName,
     string? DocumentNumber,
     string? JobTitle,
+    string? Gender,
+    DateOnly? BirthDate,
+    string? Address,
+    string? Phone,
+    string? Email,
+    string? EmployeeNumber,
     string Status,
     DateTimeOffset CreatedAt,
     long Version)
@@ -18,6 +24,21 @@ public sealed record WorkerDto(
     {
         ArgumentNullException.ThrowIfNull(worker);
         ArgumentNullException.ThrowIfNull(company);
-        return new(worker.Id, worker.CompanyId, company.Name, worker.FullName, worker.DocumentNumber, worker.JobTitle, worker.Status.ToString(), worker.CreatedAt, worker.Version);
+        return new(
+            worker.Id,
+            worker.CompanyId,
+            company.Name,
+            worker.FullName,
+            worker.DocumentNumber,
+            worker.JobTitle,
+            worker.Gender?.ToString(),
+            worker.BirthDate,
+            worker.Address,
+            worker.Phone,
+            worker.Email,
+            worker.EmployeeNumber,
+            worker.Status.ToString(),
+            worker.CreatedAt,
+            worker.Version);
     }
 }

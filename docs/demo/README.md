@@ -97,6 +97,17 @@ Todas as empresas têm logótipo, contactos, adesão anual e o email de contacto
 ## 4. Trabalhadores e exames
 
 - **Trabalhadores:** 150 na Clínica Demo e 75 na Saúde Laboral, com nomes angolanos, BI fictício e funções do sector de cada empresa (pedreiro, operador de plataforma, tractorista, motorista de pesados, pescador, mineiro…). Alguns estão inactivos porque saíram da empresa.
+- **Dados pessoais:** cada trabalhador tem género, data de nascimento (20 a 59 anos), morada em Angola, telefone e número de colaborador com o prefixo da empresa (ex.: `CK-0041`). Dois em cada três têm email.
+  - **Obrigatórios:** nome, nº do BI, género, data de nascimento e morada.
+  - **Opcionais:** nº de colaborador, função/cargo, telefone e email.
+  - **Regras:**
+    - idade entre 14 e 100 anos;
+    - o BI é único na organização;
+    - o nº de colaborador é único na empresa;
+    - o BI e o nº de colaborador são guardados em maiúsculas e o email em minúsculas.
+  - **Importação em massa:** o modelo CSV (`/modelos/modelo-colaboradores.csv`) tem as colunas Nome; BI; Género; Data de nascimento; Morada; Função; Telefone; Email; Nº colaborador.
+    - Género aceita M/F ou Masculino/Feminino.
+    - Data no formato DD/MM/AAAA.
 - **Catálogo clínico:** os 15 exames base (exame clínico geral, acuidade visual, audiometria, espirometria, ECG, raio-X do tórax, hemograma, glicemia, perfil lipídico, função renal e hepática, urina, malária, álcool e drogas, avaliação psicológica). A Clínica Demo tem também "Avaliação para trabalho em altura" (activo) e "Prova de esforço" (desactivado).
 
 Exames da **Clínica Demo SHST** (157 no total; a Saúde Laboral tem 79 com a mesma distribuição):

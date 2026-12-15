@@ -17,7 +17,8 @@ internal sealed class CreateWorkerCommandHandler(
     ICompanyRepository companies,
     IWorkerRepository workers,
     IAuditWriter audit,
-    IUnitOfWork unitOfWork) : ICommandHandler<CreateWorkerCommand, WorkerDto>
+    IUnitOfWork unitOfWork,
+    TimeProvider clock) : ICommandHandler<CreateWorkerCommand, WorkerDto>
 {
     public async Task<UseCaseResult<WorkerDto>> HandleAsync(CreateWorkerCommand request, CancellationToken cancellationToken)
     {
@@ -35,7 +36,7 @@ internal sealed class CreateWorkerCommandHandler(
             return CompanyErrors.NotFound;
         }
 
-        var created = Worker.Create(Guid.CreateVersion7(), tenantId, company.Id, request.FullName, request.DocumentNumber, request.JobTitle);
+        var created = Worker.Create(Guid.CreateVersion7(), tenantId, company.Id, request.ToProfile(), WorkerProfileInput.Today(clock));
         if (created.IsFailure)
         {
             return created.Error;
@@ -45,6 +46,11 @@ internal sealed class CreateWorkerCommandHandler(
         if (worker.DocumentNumber is { } document && await workers.DocumentNumberExistsAsync(document, null, cancellationToken))
         {
             return WorkerErrors.DocumentNumberTaken;
+        }
+
+        if (worker.EmployeeNumber is { } number && await workers.EmployeeNumberExistsAsync(company.Id, number, null, cancellationToken))
+        {
+            return WorkerErrors.EmployeeNumberTaken;
         }
 
         // Limite de trabalhadores: a empresa ocupa a vaga e muda de versão na mesma gravação.

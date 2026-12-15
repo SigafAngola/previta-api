@@ -873,6 +873,15 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("address");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uuid")
                         .HasColumnName("company_id");
@@ -886,16 +895,36 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(30)")
                         .HasColumnName("document_number");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("EmployeeNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("employee_number");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("full_name");
 
+                    b.Property<string>("Gender")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("gender");
+
                     b.Property<string>("JobTitle")
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasColumnName("job_title");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -926,6 +955,11 @@ namespace Previta.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_workers_tenant_id_document_number")
                         .HasFilter("document_number IS NOT NULL");
+
+                    b.HasIndex("TenantId", "CompanyId", "EmployeeNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ix_workers_tenant_id_company_id_employee_number")
+                        .HasFilter("employee_number IS NOT NULL");
 
                     b.HasIndex("TenantId", "CompanyId", "Status")
                         .HasDatabaseName("ix_workers_tenant_id_company_id_status");
